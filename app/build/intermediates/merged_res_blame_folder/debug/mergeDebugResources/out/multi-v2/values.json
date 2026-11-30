@@ -1,0 +1,26 @@
+{
+    "logs": [
+        {
+            "outputFile": "com.minorassistant.app-mergeDebugResources-2:/values/values.xml",
+            "map": [
+                {
+                    "source": "/data/data/com.termux/files/home/MinorAssistant/app/src/main/res/values/strings.xml",
+                    "from": {
+                        "startLines": "4,2,3",
+                        "startColumns": "4,4,4",
+                        "startOffsets": "190,55,108",
+                        "endColumns": "127,52,81",
+                        "endOffsets": "313,103,185"
+                    },
+                    "to": {
+                        "startLines": "2,3,4",
+                        "startColumns": "4,4,4",
+                        "startOffsets": "55,183,236",
+                        "endColumns": "127,52,81",
+                        "endOffsets": "178,231,313"
+                    }
+                }
+            ]
+        }
+    ]
+}

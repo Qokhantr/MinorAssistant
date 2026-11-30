@@ -1,0 +1,6 @@
+R_DEF: Internal format may change without notice
+local
+string accessibility_desc
+string app_name
+string service_name
+xml accessibility_config

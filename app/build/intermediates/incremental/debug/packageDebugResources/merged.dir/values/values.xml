@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_desc">Retromyko oyunu için seçilen skill ve pot noktalarına otomatik dokunuş gönderir.</string>
+    <string name="app_name">Minor Assistant</string>
+    <string name="service_name">Minor Assistant Otomatik Dokunma Servisi</string>
+</resources>

@@ -1,0 +1,7 @@
+com.minorassistant.app-pngs-0 /data/data/com.termux/files/home/MinorAssistant/app/build/generated/res/pngs/debug
+com.minorassistant.app-resValues-1 /data/data/com.termux/files/home/MinorAssistant/app/build/generated/res/resValues/debug
+com.minorassistant.app-packageDebugResources-2 /data/data/com.termux/files/home/MinorAssistant/app/build/intermediates/incremental/debug/packageDebugResources/merged.dir
+com.minorassistant.app-packageDebugResources-3 /data/data/com.termux/files/home/MinorAssistant/app/build/intermediates/incremental/debug/packageDebugResources/stripped.dir
+com.minorassistant.app-debug-4 /data/data/com.termux/files/home/MinorAssistant/app/build/intermediates/merged_res/debug/mergeDebugResources
+com.minorassistant.app-debug-5 /data/data/com.termux/files/home/MinorAssistant/app/src/debug/res
+com.minorassistant.app-main-6 /data/data/com.termux/files/home/MinorAssistant/app/src/main/res

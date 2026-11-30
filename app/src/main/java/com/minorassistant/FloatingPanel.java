@@ -1,0 +1,469 @@
+package com.minorassistant;
+
+import android.annotation.SuppressLint;
+import android.content.Context;
+import android.graphics.Color;
+import android.graphics.PixelFormat;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.SeekBar;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.Locale;
+
+public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
+
+    private final MinorService service;
+    private final PrefsManager prefs;
+    private final WindowManager windowManager;
+
+    private LinearLayout rootLayout;
+    private LinearLayout settingsContainer;
+    private WindowManager.LayoutParams panelParams;
+
+    private Button btnMinorToggle;
+    private Button btnPotToggle;
+    private TextView txtMinorSpeedBadge;
+    private TextView txtPotSpeedBadge;
+    private TextView txtMinorCoords;
+    private TextView txtPotCoords;
+    private TextView txtMinorSliderLabel;
+    private TextView txtPotSliderLabel;
+
+    private View targetOverlay;
+    private boolean expanded = false;
+
+    public FloatingPanel(MinorService service, PrefsManager prefs) {
+        this.service = service;
+        this.prefs = prefs;
+        this.windowManager = (WindowManager) service.getSystemService(Context.WINDOW_SERVICE);
+    }
+
+    private int dp(int value) {
+        return (int) TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP,
+                value,
+                service.getResources().getDisplayMetrics()
+        );
+    }
+
+    private GradientDrawable roundBg(int color, int radiusDp, int strokeColor) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(dp(radiusDp));
+        if (strokeColor != 0) {
+            d.setStroke(dp(1), strokeColor);
+        }
+        return d;
+    }
+
+    private int getOverlayType() {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                : WindowManager.LayoutParams.TYPE_PHONE;
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    public void show() {
+        if (rootLayout != null) return;
+
+        rootLayout = new LinearLayout(service);
+        rootLayout.setOrientation(LinearLayout.VERTICAL);
+        rootLayout.setPadding(dp(8), dp(8), dp(8), dp(8));
+        rootLayout.setBackground(roundBg(Color.parseColor("#E6161B22"), 14, Color.parseColor("#30363D")));
+
+        // Üst Satır: Sürükleme tutamacı + MINOR + POT + Ayar aç/kapat
+        LinearLayout topRow = new LinearLayout(service);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView dragHandle = new TextView(service);
+        dragHandle.setText("⠿");
+        dragHandle.setTextColor(Color.parseColor("#8B949E"));
+        dragHandle.setTextSize(18);
+        dragHandle.setPadding(dp(4), dp(4), dp(6), dp(4));
+
+        // MINOR bloğu
+        LinearLayout minorBox = new LinearLayout(service);
+        minorBox.setOrientation(LinearLayout.VERTICAL);
+        minorBox.setGravity(Gravity.CENTER);
+
+        btnMinorToggle = new Button(service);
+        btnMinorToggle.setAllCaps(false);
+        btnMinorToggle.setTextSize(12);
+        btnMinorToggle.setTextColor(Color.WHITE);
+        btnMinorToggle.setPadding(dp(10), dp(4), dp(10), dp(4));
+        btnMinorToggle.setMinimumWidth(0);
+        btnMinorToggle.setMinWidth(0);
+        btnMinorToggle.setMinimumHeight(0);
+        btnMinorToggle.setMinHeight(0);
+        btnMinorToggle.setOnClickListener(v -> {
+            if (!prefs.isMinorSet()) {
+                Toast.makeText(service, "Önce Ayarlar'dan MINOR konumunu seçin", Toast.LENGTH_SHORT).show();
+                toggleExpand(true);
+                return;
+            }
+            service.toggleMinor();
+        });
+
+        txtMinorSpeedBadge = new TextView(service);
+        txtMinorSpeedBadge.setTextColor(Color.parseColor("#79C0FF"));
+        txtMinorSpeedBadge.setTextSize(10);
+        txtMinorSpeedBadge.setGravity(Gravity.CENTER);
+
+        minorBox.addView(btnMinorToggle);
+        minorBox.addView(txtMinorSpeedBadge);
+
+        // POT bloğu
+        LinearLayout potBox = new LinearLayout(service);
+        potBox.setOrientation(LinearLayout.VERTICAL);
+        potBox.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams potMargin = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        potMargin.leftMargin = dp(6);
+        potBox.setLayoutParams(potMargin);
+
+        btnPotToggle = new Button(service);
+        btnPotToggle.setAllCaps(false);
+        btnPotToggle.setTextSize(12);
+        btnPotToggle.setTextColor(Color.WHITE);
+        btnPotToggle.setPadding(dp(10), dp(4), dp(10), dp(4));
+        btnPotToggle.setMinimumWidth(0);
+        btnPotToggle.setMinWidth(0);
+        btnPotToggle.setMinimumHeight(0);
+        btnPotToggle.setMinHeight(0);
+        btnPotToggle.setOnClickListener(v -> {
+            if (!prefs.isPotSet()) {
+                Toast.makeText(service, "Önce Ayarlar'dan POT konumunu seçin", Toast.LENGTH_SHORT).show();
+                toggleExpand(true);
+                return;
+            }
+            service.togglePot();
+        });
+
+        txtPotSpeedBadge = new TextView(service);
+        txtPotSpeedBadge.setTextColor(Color.parseColor("#FFA657"));
+        txtPotSpeedBadge.setTextSize(10);
+        txtPotSpeedBadge.setGravity(Gravity.CENTER);
+
+        potBox.addView(btnPotToggle);
+        potBox.addView(txtPotSpeedBadge);
+
+        // Ayarlar düğmesi
+        Button btnSettings = new Button(service);
+        btnSettings.setText("⚙");
+        btnSettings.setTextSize(14);
+        btnSettings.setTextColor(Color.WHITE);
+        btnSettings.setBackground(roundBg(Color.parseColor("#21262D"), 8, Color.parseColor("#30363D")));
+        btnSettings.setPadding(dp(8), dp(4), dp(8), dp(4));
+        btnSettings.setMinimumWidth(0);
+        btnSettings.setMinWidth(0);
+        btnSettings.setMinimumHeight(0);
+        btnSettings.setMinHeight(0);
+        LinearLayout.LayoutParams setMargin = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        setMargin.leftMargin = dp(6);
+        btnSettings.setLayoutParams(setMargin);
+        btnSettings.setOnClickListener(v -> toggleExpand(!expanded));
+
+        topRow.addView(dragHandle);
+        topRow.addView(minorBox);
+        topRow.addView(potBox);
+        topRow.addView(btnSettings);
+
+        rootLayout.addView(topRow);
+
+        // Açılır Ayarlar Bölümü
+        settingsContainer = buildSettingsView();
+        settingsContainer.setVisibility(View.GONE);
+        rootLayout.addView(settingsContainer);
+
+        panelParams = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                getOverlayType(),
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT
+        );
+        panelParams.gravity = Gravity.TOP | Gravity.START;
+        panelParams.x = prefs.getPanelX();
+        panelParams.y = prefs.getPanelY();
+
+        setupDrag(dragHandle);
+        windowManager.addView(rootLayout, panelParams);
+        updateStates();
+    }
+
+    private LinearLayout buildSettingsView() {
+        LinearLayout box = new LinearLayout(service);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(4), dp(8), dp(4), dp(2));
+
+        // 1. NOKTA: MINOR AYARLARI
+        TextView h1 = new TextView(service);
+        h1.setText("1. NOKTA – MINOR (Skill)");
+        h1.setTextColor(Color.parseColor("#58A6FF"));
+        h1.setTextSize(12);
+        box.addView(h1);
+
+        txtMinorCoords = new TextView(service);
+        txtMinorCoords.setTextColor(Color.parseColor("#C9D1D9"));
+        txtMinorCoords.setTextSize(11);
+        box.addView(txtMinorCoords);
+
+        Button btnPickMinor = new Button(service);
+        btnPickMinor.setText("Minor Konumu Seç");
+        btnPickMinor.setAllCaps(false);
+        btnPickMinor.setTextSize(11);
+        btnPickMinor.setTextColor(Color.WHITE);
+        btnPickMinor.setBackground(roundBg(Color.parseColor("#1F6FEB"), 8, 0));
+        btnPickMinor.setOnClickListener(v -> startTargetPicker(true));
+        box.addView(btnPickMinor);
+
+        txtMinorSliderLabel = new TextView(service);
+        txtMinorSliderLabel.setTextColor(Color.WHITE);
+        txtMinorSliderLabel.setTextSize(11);
+        box.addView(txtMinorSliderLabel);
+
+        // 10 - 15 tıklama/sn (100ms - 66ms)
+        SeekBar seekMinor = new SeekBar(service);
+        seekMinor.setMax(5); // 0 -> 10/sn, 5 -> 15/sn
+        int currentMinorCps = Math.min(15, Math.max(10, Math.round(1000f / prefs.getMinorIntervalMs())));
+        seekMinor.setProgress(currentMinorCps - 10);
+        seekMinor.setTag("minor");
+        seekMinor.setOnSeekBarChangeListener(this);
+        box.addView(seekMinor);
+
+        // 2. NOKTA: POT AYARLARI
+        TextView h2 = new TextView(service);
+        h2.setText("\n2. NOKTA – POT");
+        h2.setTextColor(Color.parseColor("#FFA657"));
+        h2.setTextSize(12);
+        box.addView(h2);
+
+        txtPotCoords = new TextView(service);
+        txtPotCoords.setTextColor(Color.parseColor("#C9D1D9"));
+        txtPotCoords.setTextSize(11);
+        box.addView(txtPotCoords);
+
+        Button btnPickPot = new Button(service);
+        btnPickPot.setText("Pot Konumu Seç");
+        btnPickPot.setAllCaps(false);
+        btnPickPot.setTextSize(11);
+        btnPickPot.setTextColor(Color.WHITE);
+        btnPickPot.setBackground(roundBg(Color.parseColor("#D29922"), 8, 0));
+        btnPickPot.setOnClickListener(v -> startTargetPicker(false));
+        box.addView(btnPickPot);
+
+        txtPotSliderLabel = new TextView(service);
+        txtPotSliderLabel.setTextColor(Color.WHITE);
+        txtPotSliderLabel.setTextSize(11);
+        box.addView(txtPotSliderLabel);
+
+        // 100ms - 2000ms arası (adım 100ms)
+        SeekBar seekPot = new SeekBar(service);
+        seekPot.setMax(19); // (progress + 1) * 100 ms => 100ms..2000ms
+        int potProgress = Math.min(19, Math.max(0, (prefs.getPotIntervalMs() / 100) - 1));
+        seekPot.setProgress(potProgress);
+        seekPot.setTag("pot");
+        seekPot.setOnSeekBarChangeListener(this);
+        box.addView(seekPot);
+
+        Button btnStopAll = new Button(service);
+        btnStopAll.setText("Tümünü Durdur");
+        btnStopAll.setAllCaps(false);
+        btnStopAll.setTextSize(11);
+        btnStopAll.setTextColor(Color.WHITE);
+        btnStopAll.setBackground(roundBg(Color.parseColor("#DA3633"), 8, 0));
+        LinearLayout.LayoutParams stopLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        stopLp.topMargin = dp(8);
+        btnStopAll.setLayoutParams(stopLp);
+        btnStopAll.setOnClickListener(v -> service.stopAll());
+        box.addView(btnStopAll);
+
+        return box;
+    }
+
+    private void toggleExpand(boolean open) {
+        expanded = open;
+        if (settingsContainer != null) {
+            settingsContainer.setVisibility(expanded ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private void setupDrag(View handle) {
+        handle.setOnTouchListener(new AnonHandler1() 
+        );
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private void startTargetPicker(boolean isMinor) {
+        service.stopAll();
+        if (targetOverlay != null) {
+            windowManager.removeView(targetOverlay);
+            targetOverlay = null;
+        }
+
+        LinearLayout overlay = new LinearLayout(service);
+        overlay.setOrientation(LinearLayout.VERTICAL);
+        overlay.setGravity(Gravity.CENTER);
+        overlay.setBackgroundColor(Color.parseColor("#66000000"));
+
+        TextView info = new TextView(service);
+        info.setText(isMinor
+                ? "Ekranda Mavi Skill (MINOR) üzerine 1 kez dokunun"
+                : "Ekranda POT ikonunun üzerine 1 kez dokunun");
+        info.setTextColor(Color.WHITE);
+        info.setTextSize(16);
+        info.setPadding(dp(16), dp(12), dp(16), dp(12));
+        info.setBackground(roundBg(Color.parseColor("#CC0D1117"), 12, Color.WHITE));
+        overlay.addView(info);
+
+        WindowManager.LayoutParams params = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                getOverlayType(),
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+        );
+
+        overlay.setOnTouchListener((v, event) -> {
+            if (event.getAction() == MotionEvent.ACTION_DOWN) {
+                float rawX = event.getRawX();
+                float rawY = event.getRawY();
+                if (isMinor) {
+                    prefs.saveMinorPos(rawX, rawY);
+                    Toast.makeText(service, "MINOR konumu kaydedildi", Toast.LENGTH_SHORT).show();
+                } else {
+                    prefs.savePotPos(rawX, rawY);
+                    Toast.makeText(service, "POT konumu kaydedildi", Toast.LENGTH_SHORT).show();
+                }
+                windowManager.removeView(overlay);
+                targetOverlay = null;
+                updateStates();
+                return true;
+            }
+            return false;
+        });
+
+        targetOverlay = overlay;
+        windowManager.addView(overlay, params);
+    }
+
+    public void updateStates() {
+        if (rootLayout == null) return;
+
+        boolean mRun = service.isMinorRunning();
+        btnMinorToggle.setText(mRun ? "MINOR: AÇIK" : "MINOR: KAPALI");
+        btnMinorToggle.setBackground(roundBg(
+                mRun ? Color.parseColor("#238636") : Color.parseColor("#21262D"),
+                8,
+                mRun ? Color.parseColor("#3FB950") : Color.parseColor("#30363D")
+        ));
+
+        int mMs = prefs.getMinorIntervalMs();
+        float mCps = 1000f / mMs;
+        txtMinorSpeedBadge.setText(String.format(Locale.US, "%.0f/sn (%dms)", mCps, mMs));
+
+        boolean pRun = service.isPotRunning();
+        btnPotToggle.setText(pRun ? "POT: AÇIK" : "POT: KAPALI");
+        btnPotToggle.setBackground(roundBg(
+                pRun ? Color.parseColor("#D29922") : Color.parseColor("#21262D"),
+                8,
+                pRun ? Color.parseColor("#E3B341") : Color.parseColor("#30363D")
+        ));
+
+        int pMs = prefs.getPotIntervalMs();
+        float pCps = 1000f / pMs;
+        txtPotSpeedBadge.setText(String.format(Locale.US, "%.1f/sn (%dms)", pCps, pMs));
+
+        if (txtMinorCoords != null) {
+            txtMinorCoords.setText(prefs.isMinorSet()
+                    ? String.format(Locale.US, "Konum: X=%.0f, Y=%.0f", prefs.getMinorX(), prefs.getMinorY())
+                    : "Konum: Henüz seçilmedi");
+        }
+        if (txtPotCoords != null) {
+            txtPotCoords.setText(prefs.isPotSet()
+                    ? String.format(Locale.US, "Konum: X=%.0f, Y=%.0f", prefs.getPotX(), prefs.getPotY())
+                    : "Konum: Henüz seçilmedi");
+        }
+        if (txtMinorSliderLabel != null) {
+            txtMinorSliderLabel.setText(String.format(Locale.US, "Hız: %.0f tıklama/sn (%d ms)", mCps, mMs));
+        }
+        if (txtPotSliderLabel != null) {
+            txtPotSliderLabel.setText(String.format(Locale.US, "Aralık: %d ms (%.1f kez/sn)", pMs, pCps));
+        }
+    }
+
+    public void destroy() {
+        if (targetOverlay != null) {
+            windowManager.removeView(targetOverlay);
+            targetOverlay = null;
+        }
+        if (rootLayout != null) {
+            windowManager.removeView(rootLayout);
+            rootLayout = null;
+        }
+    }
+
+    @Override
+    public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+        Object tag = seekBar.getTag();
+        if ("minor".equals(tag)) {
+            int cps = 10 + progress;
+            int ms = Math.round(1000f / cps);
+            prefs.setMinorIntervalMs(ms);
+            updateStates();
+        } else if ("pot".equals(tag)) {
+            int ms = 100 + (progress * 100);
+            prefs.setPotIntervalMs(ms);
+            updateStates();
+        }
+    }
+
+    @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+    @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+
+    private static class AnonHandler1 implements View.OnTouchListener {
+                    private int initialX, initialY;
+                    private float initialTouchX, initialTouchY;
+        
+                    @Override
+                    public boolean onTouch(View v, MotionEvent event) {
+                        switch (event.getAction()) {
+                            case MotionEvent.ACTION_DOWN:
+                                initialX = panelParams.x;
+                                initialY = panelParams.y;
+                                initialTouchX = event.getRawX();
+                                initialTouchY = event.getRawY();
+                                return true;
+                            case MotionEvent.ACTION_MOVE:
+                                panelParams.x = initialX + (int) (event.getRawX() - initialTouchX);
+                                panelParams.y = initialY + (int) (event.getRawY() - initialTouchY);
+                                windowManager.updateViewLayout(rootLayout, panelParams);
+                                return true;
+                            case MotionEvent.ACTION_UP:
+                                prefs.savePanelPos(panelParams.x, panelParams.y);
+                                return true;
+                        }
+                        return false;
+                    }
+    }
+
+}
