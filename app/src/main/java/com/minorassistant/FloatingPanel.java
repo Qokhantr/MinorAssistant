@@ -440,7 +440,7 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
     @Override public void onStartTrackingTouch(SeekBar seekBar) {}
     @Override public void onStopTrackingTouch(SeekBar seekBar) {}
 
-    private static class AnonHandler1 implements View.OnTouchListener {
+private class AnonHandler1 implements View.OnTouchListener {
                     private int initialX, initialY;
                     private float initialTouchX, initialTouchY;
         
