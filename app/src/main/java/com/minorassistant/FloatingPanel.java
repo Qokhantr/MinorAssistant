@@ -59,9 +59,7 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
         GradientDrawable d = new GradientDrawable();
         d.setColor(color);
         d.setCornerRadius(dp(radiusDp));
-        if (strokeColor != 0) {
-            d.setStroke(dp(1), strokeColor);
-        }
+        if (strokeColor != 0) d.setStroke(dp(1), strokeColor);
         return d;
     }
 
@@ -78,9 +76,9 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
         rootLayout = new LinearLayout(service);
         rootLayout.setOrientation(LinearLayout.VERTICAL);
         rootLayout.setPadding(dp(8), dp(8), dp(8), dp(8));
-        rootLayout.setBackground(roundBg(Color.parseColor("#E6161B22"), 14, Color.parseColor("#30363D")));
+        rootLayout.setBackground(roundBg(Color.parseColor("#E6161B22"), 14,
+                Color.parseColor("#30363D")));
 
-        // Üst Satır: Sürükleme tutamacı + MINOR + POT + Ayar aç/kapat
         LinearLayout topRow = new LinearLayout(service);
         topRow.setOrientation(LinearLayout.HORIZONTAL);
         topRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -91,7 +89,6 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
         dragHandle.setTextSize(18);
         dragHandle.setPadding(dp(4), dp(4), dp(6), dp(4));
 
-        // MINOR bloğu
         LinearLayout minorBox = new LinearLayout(service);
         minorBox.setOrientation(LinearLayout.VERTICAL);
         minorBox.setGravity(Gravity.CENTER);
@@ -107,7 +104,8 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
         btnMinorToggle.setMinHeight(0);
         btnMinorToggle.setOnClickListener(v -> {
             if (!prefs.isMinorSet()) {
-                Toast.makeText(service, "Önce Ayarlar'dan MINOR konumunu seçin", Toast.LENGTH_SHORT).show();
+                Toast.makeText(service, "Önce Ayarlar'dan MINOR konumunu seçin",
+                        Toast.LENGTH_SHORT).show();
                 toggleExpand(true);
                 return;
             }
@@ -118,11 +116,9 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
         txtMinorSpeedBadge.setTextColor(Color.parseColor("#79C0FF"));
         txtMinorSpeedBadge.setTextSize(10);
         txtMinorSpeedBadge.setGravity(Gravity.CENTER);
-
         minorBox.addView(btnMinorToggle);
         minorBox.addView(txtMinorSpeedBadge);
 
-        // POT bloğu
         LinearLayout potBox = new LinearLayout(service);
         potBox.setOrientation(LinearLayout.VERTICAL);
         potBox.setGravity(Gravity.CENTER);
@@ -144,7 +140,8 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
         btnPotToggle.setMinHeight(0);
         btnPotToggle.setOnClickListener(v -> {
             if (!prefs.isPotSet()) {
-                Toast.makeText(service, "Önce Ayarlar'dan POT konumunu seçin", Toast.LENGTH_SHORT).show();
+                Toast.makeText(service, "Önce Ayarlar'dan POT konumunu seçin",
+                        Toast.LENGTH_SHORT).show();
                 toggleExpand(true);
                 return;
             }
@@ -155,16 +152,15 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
         txtPotSpeedBadge.setTextColor(Color.parseColor("#FFA657"));
         txtPotSpeedBadge.setTextSize(10);
         txtPotSpeedBadge.setGravity(Gravity.CENTER);
-
         potBox.addView(btnPotToggle);
         potBox.addView(txtPotSpeedBadge);
 
-        // Ayarlar düğmesi
         Button btnSettings = new Button(service);
         btnSettings.setText("⚙");
         btnSettings.setTextSize(14);
         btnSettings.setTextColor(Color.WHITE);
-        btnSettings.setBackground(roundBg(Color.parseColor("#21262D"), 8, Color.parseColor("#30363D")));
+        btnSettings.setBackground(roundBg(Color.parseColor("#21262D"), 8,
+                Color.parseColor("#30363D")));
         btnSettings.setPadding(dp(8), dp(4), dp(8), dp(4));
         btnSettings.setMinimumWidth(0);
         btnSettings.setMinWidth(0);
@@ -182,10 +178,8 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
         topRow.addView(minorBox);
         topRow.addView(potBox);
         topRow.addView(btnSettings);
-
         rootLayout.addView(topRow);
 
-        // Açılır Ayarlar Bölümü
         settingsContainer = buildSettingsView();
         settingsContainer.setVisibility(View.GONE);
         rootLayout.addView(settingsContainer);
@@ -194,7 +188,8 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 getOverlayType(),
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
                 PixelFormat.TRANSLUCENT
         );
         panelParams.gravity = Gravity.TOP | Gravity.START;
@@ -203,6 +198,7 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
 
         setupDrag(dragHandle);
         windowManager.addView(rootLayout, panelParams);
+        clampPanelToScreen();
         updateStates();
     }
 
@@ -211,7 +207,6 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(4), dp(8), dp(4), dp(2));
 
-        // 1. NOKTA: MINOR AYARLARI
         TextView h1 = new TextView(service);
         h1.setText("1. NOKTA – MINOR (Skill)");
         h1.setTextColor(Color.parseColor("#58A6FF"));
@@ -237,16 +232,15 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
         txtMinorSliderLabel.setTextSize(11);
         box.addView(txtMinorSliderLabel);
 
-        // 10 - 15 tıklama/sn (100ms - 66ms)
         SeekBar seekMinor = new SeekBar(service);
-        seekMinor.setMax(5); // 0 -> 10/sn, 5 -> 15/sn
-        int currentMinorCps = Math.min(15, Math.max(10, Math.round(1000f / prefs.getMinorIntervalMs())));
+        seekMinor.setMax(5);
+        int currentMinorCps = Math.min(15,
+                Math.max(10, Math.round(1000f / prefs.getMinorIntervalMs())));
         seekMinor.setProgress(currentMinorCps - 10);
         seekMinor.setTag("minor");
         seekMinor.setOnSeekBarChangeListener(this);
         box.addView(seekMinor);
 
-        // 2. NOKTA: POT AYARLARI
         TextView h2 = new TextView(service);
         h2.setText("\n2. NOKTA – POT");
         h2.setTextColor(Color.parseColor("#FFA657"));
@@ -272,10 +266,10 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
         txtPotSliderLabel.setTextSize(11);
         box.addView(txtPotSliderLabel);
 
-        // 100ms - 2000ms arası (adım 100ms)
         SeekBar seekPot = new SeekBar(service);
-        seekPot.setMax(19); // (progress + 1) * 100 ms => 100ms..2000ms
-        int potProgress = Math.min(19, Math.max(0, (prefs.getPotIntervalMs() / 100) - 1));
+        seekPot.setMax(19);
+        int potProgress = Math.min(19,
+                Math.max(0, (prefs.getPotIntervalMs() / 100) - 1));
         seekPot.setProgress(potProgress);
         seekPot.setTag("pot");
         seekPot.setOnSeekBarChangeListener(this);
@@ -304,12 +298,40 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
         if (settingsContainer != null) {
             settingsContainer.setVisibility(expanded ? View.VISIBLE : View.GONE);
         }
+        if (rootLayout != null) {
+            rootLayout.post(() -> {
+                clampPanelToScreen();
+                prefs.savePanelPos(panelParams.x, panelParams.y);
+            });
+        }
+    }
+
+    private void clampPanelToScreen() {
+        if (rootLayout == null || panelParams == null) return;
+
+        int screenWidth = service.getResources().getDisplayMetrics().widthPixels;
+        int screenHeight = service.getResources().getDisplayMetrics().heightPixels;
+        int panelWidth = rootLayout.getWidth() > 0
+                ? rootLayout.getWidth()
+                : screenWidth;
+        int panelHeight = rootLayout.getHeight() > 0
+                ? rootLayout.getHeight()
+                : dp(80);
+
+        panelParams.x = Math.max(0, Math.min(panelParams.x,
+                Math.max(0, screenWidth - panelWidth)));
+        panelParams.y = Math.max(0, Math.min(panelParams.y,
+                Math.max(0, screenHeight - panelHeight)));
+
+        try {
+            windowManager.updateViewLayout(rootLayout, panelParams);
+        } catch (IllegalArgumentException ignored) {
+        }
     }
 
     @SuppressLint("ClickableViewAccessibility")
     private void setupDrag(View handle) {
-        handle.setOnTouchListener(new AnonHandler1() 
-        );
+        handle.setOnTouchListener(new AnonHandler1());
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -339,21 +361,26 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,
                 getOverlayType(),
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT
         );
 
         overlay.setOnTouchListener((v, event) -> {
-            if (event.getAction() == MotionEvent.ACTION_DOWN) {
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
                 float rawX = event.getRawX();
                 float rawY = event.getRawY();
+
                 if (isMinor) {
                     prefs.saveMinorPos(rawX, rawY);
-                    Toast.makeText(service, "MINOR konumu kaydedildi", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(service, "MINOR konumu kaydedildi",
+                            Toast.LENGTH_SHORT).show();
                 } else {
                     prefs.savePotPos(rawX, rawY);
-                    Toast.makeText(service, "POT konumu kaydedildi", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(service, "POT konumu kaydedildi",
+                            Toast.LENGTH_SHORT).show();
                 }
+
                 windowManager.removeView(overlay);
                 targetOverlay = null;
                 updateStates();
@@ -395,19 +422,23 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
 
         if (txtMinorCoords != null) {
             txtMinorCoords.setText(prefs.isMinorSet()
-                    ? String.format(Locale.US, "Konum: X=%.0f, Y=%.0f", prefs.getMinorX(), prefs.getMinorY())
+                    ? String.format(Locale.US, "Konum: X=%.0f, Y=%.0f",
+                    prefs.getMinorX(), prefs.getMinorY())
                     : "Konum: Henüz seçilmedi");
         }
         if (txtPotCoords != null) {
             txtPotCoords.setText(prefs.isPotSet()
-                    ? String.format(Locale.US, "Konum: X=%.0f, Y=%.0f", prefs.getPotX(), prefs.getPotY())
+                    ? String.format(Locale.US, "Konum: X=%.0f, Y=%.0f",
+                    prefs.getPotX(), prefs.getPotY())
                     : "Konum: Henüz seçilmedi");
         }
         if (txtMinorSliderLabel != null) {
-            txtMinorSliderLabel.setText(String.format(Locale.US, "Hız: %.0f tıklama/sn (%d ms)", mCps, mMs));
+            txtMinorSliderLabel.setText(String.format(Locale.US,
+                    "Hız: %.0f tıklama/sn (%d ms)", mCps, mMs));
         }
         if (txtPotSliderLabel != null) {
-            txtPotSliderLabel.setText(String.format(Locale.US, "Aralık: %d ms (%.1f kez/sn)", pMs, pCps));
+            txtPotSliderLabel.setText(String.format(Locale.US,
+                    "Aralık: %d ms (%.1f kez/sn)", pMs, pCps));
         }
     }
 
@@ -417,7 +448,10 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
             targetOverlay = null;
         }
         if (rootLayout != null) {
-            windowManager.removeView(rootLayout);
+            try {
+                windowManager.removeView(rootLayout);
+            } catch (IllegalArgumentException ignored) {
+            }
             rootLayout = null;
         }
     }
@@ -440,30 +474,35 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
     @Override public void onStartTrackingTouch(SeekBar seekBar) {}
     @Override public void onStopTrackingTouch(SeekBar seekBar) {}
 
-private class AnonHandler1 implements View.OnTouchListener {
-                    private int initialX, initialY;
-                    private float initialTouchX, initialTouchY;
-        
-                    @Override
-                    public boolean onTouch(View v, MotionEvent event) {
-                        switch (event.getAction()) {
-                            case MotionEvent.ACTION_DOWN:
-                                initialX = panelParams.x;
-                                initialY = panelParams.y;
-                                initialTouchX = event.getRawX();
-                                initialTouchY = event.getRawY();
-                                return true;
-                            case MotionEvent.ACTION_MOVE:
-                                panelParams.x = initialX + (int) (event.getRawX() - initialTouchX);
-                                panelParams.y = initialY + (int) (event.getRawY() - initialTouchY);
-                                windowManager.updateViewLayout(rootLayout, panelParams);
-                                return true;
-                            case MotionEvent.ACTION_UP:
-                                prefs.savePanelPos(panelParams.x, panelParams.y);
-                                return true;
-                        }
-                        return false;
-                    }
-    }
+    private class AnonHandler1 implements View.OnTouchListener {
+        private int initialX, initialY;
+        private float initialTouchX, initialTouchY;
 
+        @Override
+        public boolean onTouch(View v, MotionEvent event) {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    initialX = panelParams.x;
+                    initialY = panelParams.y;
+                    initialTouchX = event.getRawX();
+                    initialTouchY = event.getRawY();
+                    return true;
+
+                case MotionEvent.ACTION_MOVE:
+                    panelParams.x = initialX
+                            + (int) (event.getRawX() - initialTouchX);
+                    panelParams.y = initialY
+                            + (int) (event.getRawY() - initialTouchY);
+                    clampPanelToScreen();
+                    return true;
+
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    clampPanelToScreen();
+                    prefs.savePanelPos(panelParams.x, panelParams.y);
+                    return true;
+            }
+            return false;
+        }
+    }
 }

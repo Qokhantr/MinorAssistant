@@ -11,12 +11,21 @@ import android.view.accessibility.AccessibilityEvent;
 public class MinorService extends AccessibilityService {
 
     private static MinorService instance;
-    private final Handler handler = new Handler(Looper.getMainLooper());
+
+    private final Handler minorHandler = new Handler(Looper.getMainLooper());
+    private final Handler potHandler = new Handler(Looper.getMainLooper());
+
     private PrefsManager prefs;
     private FloatingPanel floatingPanel;
 
     private boolean minorRunning = false;
     private boolean potRunning = false;
+
+    // Tek seferde yalnızca bir enjeksiyon aktiftir; kullanıcı parmağındaki
+    // hareket ve dokunuşlar diğer zamanlayıcı tarafından kesilmez.
+    private boolean gestureInProgress = false;
+
+    private static final long TAP_DURATION_MS = 40L;
 
     public static MinorService getInstance() {
         return instance;
@@ -26,8 +35,12 @@ public class MinorService extends AccessibilityService {
         @Override
         public void run() {
             if (!minorRunning) return;
-            performTap(prefs.getMinorX(), prefs.getMinorY());
-            handler.postDelayed(this, prefs.getMinorIntervalMs());
+
+            if (!gestureInProgress && prefs.isMinorSet()) {
+                performTap(prefs.getMinorX(), prefs.getMinorY());
+            }
+
+            minorHandler.postDelayed(this, Math.max(67, prefs.getMinorIntervalMs()));
         }
     };
 
@@ -35,8 +48,12 @@ public class MinorService extends AccessibilityService {
         @Override
         public void run() {
             if (!potRunning) return;
-            performTap(prefs.getPotX(), prefs.getPotY());
-            handler.postDelayed(this, prefs.getPotIntervalMs());
+
+            if (!gestureInProgress && prefs.isPotSet()) {
+                performTap(prefs.getPotX(), prefs.getPotY());
+            }
+
+            potHandler.postDelayed(this, Math.max(100, prefs.getPotIntervalMs()));
         }
     };
 
@@ -45,6 +62,7 @@ public class MinorService extends AccessibilityService {
         super.onServiceConnected();
         instance = this;
         prefs = new PrefsManager(this);
+
         if (Settings.canDrawOverlays(this)) {
             showFloatingPanel();
         }
@@ -66,48 +84,42 @@ public class MinorService extends AccessibilityService {
     }
 
     public boolean toggleMinor() {
-        if (minorRunning) {
-            stopMinor();
-        } else {
-            startMinor();
-        }
+        if (minorRunning) stopMinor();
+        else startMinor();
         return minorRunning;
     }
 
     public void startMinor() {
         if (minorRunning) return;
         minorRunning = true;
-        handler.removeCallbacks(minorRunnable);
-        handler.post(minorRunnable);
+        minorHandler.removeCallbacks(minorRunnable);
+        minorHandler.post(minorRunnable);
         if (floatingPanel != null) floatingPanel.updateStates();
     }
 
     public void stopMinor() {
         minorRunning = false;
-        handler.removeCallbacks(minorRunnable);
+        minorHandler.removeCallbacks(minorRunnable);
         if (floatingPanel != null) floatingPanel.updateStates();
     }
 
     public boolean togglePot() {
-        if (potRunning) {
-            stopPot();
-        } else {
-            startPot();
-        }
+        if (potRunning) stopPot();
+        else startPot();
         return potRunning;
     }
 
     public void startPot() {
         if (potRunning) return;
         potRunning = true;
-        handler.removeCallbacks(potRunnable);
-        handler.post(potRunnable);
+        potHandler.removeCallbacks(potRunnable);
+        potHandler.post(potRunnable);
         if (floatingPanel != null) floatingPanel.updateStates();
     }
 
     public void stopPot() {
         potRunning = false;
-        handler.removeCallbacks(potRunnable);
+        potHandler.removeCallbacks(potRunnable);
         if (floatingPanel != null) floatingPanel.updateStates();
     }
 
@@ -125,15 +137,30 @@ public class MinorService extends AccessibilityService {
     }
 
     private void performTap(float x, float y) {
-        if (x < 0 || y < 0) return;
+        if (x < 0f || y < 0f) return;
+
+        gestureInProgress = true;
+
         Path path = new Path();
         path.moveTo(x, y);
-        // Kısa (12ms) tek dokunuş darbesi: diğer parmağın dokunuşunu en az etkileyecek süre
+
         GestureDescription.StrokeDescription stroke =
-                new GestureDescription.StrokeDescription(path, 0, 12);
+                new GestureDescription.StrokeDescription(path, 0L, TAP_DURATION_MS);
+
         GestureDescription.Builder builder = new GestureDescription.Builder();
         builder.addStroke(stroke);
-        dispatchGesture(builder.build(), null, null);
+
+        dispatchGesture(builder.build(), new GestureResultCallback() {
+            @Override
+            public void onCompleted(GestureDescription gestureDescription) {
+                gestureInProgress = false;
+            }
+
+            @Override
+            public void onCancelled(GestureDescription gestureDescription) {
+                gestureInProgress = false;
+            }
+        }, minorHandler);
     }
 
     @Override
@@ -142,13 +169,21 @@ public class MinorService extends AccessibilityService {
 
     @Override
     public void onInterrupt() {
+        gestureInProgress = false;
         stopAll();
     }
 
     @Override
     public void onDestroy() {
         stopAll();
-        hideFloatingPanel();
+        minorHandler.removeCallbacksAndMessages(null);
+        potHandler.removeCallbacksAndMessages(null);
+
+        if (floatingPanel != null) {
+            floatingPanel.destroy();
+            floatingPanel = null;
+        }
+
         instance = null;
         super.onDestroy();
     }
