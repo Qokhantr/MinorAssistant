@@ -21,15 +21,6 @@ import java.util.List;
 
 public class MainActivity extends Activity {
 
-    private TextView txtShizuku;
-    private final android.os.Handler statusHandler = new android.os.Handler(android.os.Looper.getMainLooper());
-    private final Runnable statusTick = new Runnable() {
-        public void run() { refreshStatus(); statusHandler.postDelayed(this, 1000); }
-    };
-    private final rikka.shizuku.Shizuku.OnRequestPermissionResultListener permissionResult = (code, result) -> runOnUiThread(() -> {
-        refreshStatus();
-        if (MinorService.getInstance() != null) MinorService.getInstance().connectShell();
-    });
     private TextView txtOverlayStatus;
     private TextView txtAccessStatus;
 
@@ -116,20 +107,6 @@ public class MainActivity extends Activity {
         });
         card.addView(btnAccess);
 
-        txtShizuku = new TextView(this);
-        card.addView(txtShizuku);
-        Button shizukuButton = new Button(this);
-        shizukuButton.setText("3. Shizuku izni ver / bağlan");
-        shizukuButton.setOnClickListener(v -> {
-            try {
-                if (!rikka.shizuku.Shizuku.pingBinder()) { Toast.makeText(this, "Shizuku uygulamasını başlatın", Toast.LENGTH_SHORT).show(); return; }
-                if (rikka.shizuku.Shizuku.checkSelfPermission() != 0) rikka.shizuku.Shizuku.requestPermission(42);
-                else if (MinorService.getInstance() != null) MinorService.getInstance().connectShell();
-                refreshStatus();
-            } catch (Exception e) { Toast.makeText(this, "Shizuku bağlantı hatası", Toast.LENGTH_SHORT).show(); }
-        });
-        card.addView(shizukuButton);
-        rikka.shizuku.Shizuku.addRequestPermissionResultListener(permissionResult);
         root.addView(card);
 
         Button btnShowPanel = new Button(this);
@@ -158,7 +135,7 @@ public class MainActivity extends Activity {
 
         TextView guide = new TextView(this);
         guide.setText("\nKullanım:\n"
-                + "• Üç izni de verin ve kayan paneli açın.\n"
+                + "• İki izni de verin ve kayan paneli açın.\n"
                 + "• Paneldeki ⚙ simgesine basarak MINOR ve POT noktalarını ekranda seçin.\n"
                 + "• MINOR (3–15/sn) ve POT (100–2000ms) düğmeleriyle tek dokunuşla başlatıp durdurun.\n"
                 + "• Poco X7 Pro (HyperOS/MIUI): Erişilebilirlik ayarı kısıtlıysa Uygulama Bilgisi > Sağ üst menü > Kısıtlı ayarlara izin ver seçeneğini açın.");
@@ -174,9 +151,6 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        statusHandler.removeCallbacks(statusTick);
-        statusHandler.post(statusTick);
-        if (MinorService.getInstance() != null) MinorService.getInstance().connectShell();
         refreshStatus();
         if (Settings.canDrawOverlays(this) && MinorService.getInstance() != null) {
             MinorService.getInstance().showFloatingPanel();
@@ -184,11 +158,6 @@ public class MainActivity extends Activity {
     }
 
     private void refreshStatus() {
-        boolean shizukuOk = false;
-        try { shizukuOk = rikka.shizuku.Shizuku.pingBinder() && rikka.shizuku.Shizuku.checkSelfPermission() == 0; } catch (Exception ignored) {}
-        MinorService service = MinorService.getInstance();
-        txtShizuku.setText(shizukuOk ? "Shizuku: İZİN VAR / " + (service == null ? "ERİŞİLEBİLİRLİK BEKLENİYOR" : service.getConnectionStatus()) : "Shizuku: BAĞLANTI / İZİN GEREKLİ");
-        txtShizuku.setTextColor(Color.WHITE);
         boolean overlayOk = Settings.canDrawOverlays(this);
         txtOverlayStatus.setText(overlayOk
                 ? "Ekran Üstü Gösterim: AKTİF ✓"
@@ -197,24 +166,13 @@ public class MainActivity extends Activity {
                 ? Color.parseColor("#3FB950")
                 : Color.parseColor("#F85149"));
 
-        boolean accessOk = isAccessibilityEnabled();
+        boolean accessOk = MinorService.getInstance() != null;
         txtAccessStatus.setText(accessOk
                 ? "Erişilebilirlik Servisi: AKTİF ✓"
-                : "Erişilebilirlik Servisi: KAPALI ✗");
+                : "Erişilebilirlik Servisi: BAĞLI DEĞİL ✗");
         txtAccessStatus.setTextColor(accessOk
                 ? Color.parseColor("#3FB950")
                 : Color.parseColor("#F85149"));
-    }
-
-    @Override protected void onPause() {
-        statusHandler.removeCallbacks(statusTick);
-        super.onPause();
-    }
-
-    @Override protected void onDestroy() {
-        statusHandler.removeCallbacks(statusTick);
-        rikka.shizuku.Shizuku.removeRequestPermissionResultListener(permissionResult);
-        super.onDestroy();
     }
 
     private boolean isAccessibilityEnabled() {
