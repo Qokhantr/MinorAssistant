@@ -64,6 +64,10 @@ public class PrefsManager {
     public void saveJoystick(float x, float y, float radius) {
         prefs.edit().putFloat("joy_x", x).putFloat("joy_y", y).putFloat("joy_radius", radius).putBoolean("joy_set", true).apply();
     }
+    public boolean isControlSet() { return prefs.getBoolean("control_set", false); }
+    public float getControlX() { return prefs.getFloat("control_x", 0); }
+    public float getControlY() { return prefs.getFloat("control_y", 0); }
+    public void saveControl(float x, float y) { prefs.edit().putFloat("control_x", x).putFloat("control_y", y).putBoolean("control_set", true).apply(); }
     // Panel konumu
     public int getPanelX() { return prefs.getInt("panel_x", 60); }
     public int getPanelY() { return prefs.getInt("panel_y", 220); }

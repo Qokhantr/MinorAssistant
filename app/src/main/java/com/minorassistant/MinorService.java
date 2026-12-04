@@ -237,8 +237,11 @@ public class MinorService extends AccessibilityService {
             public void onCancelled(GestureDescription gestureDescription) {
                 gestureInProgress = false;
                 if (joyStroke != null || joyRunning) {
-                    joyStroke = null; stopAll();
-                    android.widget.Toast.makeText(MinorService.this, "Joystick akışı iptal edildi; tümü durdu", android.widget.Toast.LENGTH_SHORT).show();
+                    joyStroke = null;
+                    joyRunning = false;
+                    // Diğer kanallar açık kalır; zamanlayıcı yeniden başlar.
+                    tapHandler.postDelayed(tapScheduler, RETRY_DELAY_MS);
+                    updatePanel();
                     return;
                 }
                 // İptal edilen dokunuşları, ilgili kanal hâlâ açıksa yeniden sıraya al.
@@ -259,7 +262,7 @@ public class MinorService extends AccessibilityService {
             if (sentPot) pendingPotTap = false;
         } else {
             gestureInProgress = false;
-            if (joyStroke != null || joyRunning) { joyStroke = null; stopAll(); return; }
+            if (joyStroke != null || joyRunning) { joyStroke = null; joyRunning = false; updatePanel(); }
             tapHandler.postDelayed(tapScheduler, RETRY_DELAY_MS);
         }
     }

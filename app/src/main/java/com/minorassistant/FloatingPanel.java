@@ -39,6 +39,8 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
     private TextView txtPotSliderLabel;
 
     private View targetOverlay;
+    private RoundJoystick roundJoystick;
+    private boolean liveJoystick = false;
     private boolean expanded = false;
 
     public FloatingPanel(MinorService service, PrefsManager prefs) {
@@ -180,24 +182,10 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
         topRow.addView(btnSettings);
         rootLayout.addView(topRow);
 
-        LinearLayout joystick = new LinearLayout(service);
-        joystick.setOrientation(LinearLayout.HORIZONTAL);
-        String[] directions = {"←", "↑", "■", "↓", "→"};
-        float[] dx = {-1, 0, 0, 0, 1};
-        float[] dy = {0, -1, 0, 1, 0};
-        for (int i=0; i<directions.length; i++) {
-            final int index=i;
-            Button b = new Button(service);
-            b.setText(directions[i]); b.setMinWidth(0); b.setMinimumWidth(0);
-            b.setPadding(dp(4),0,dp(4),0);
-            joystick.addView(b, new LinearLayout.LayoutParams(0, dp(40), 1));
-            b.setOnClickListener(v -> {
-                if (index==2) { service.stopAll(); return; }
-                if (!prefs.isJoystickSet()) { Toast.makeText(service,"Önce joystick merkezini seç",Toast.LENGTH_SHORT).show(); return; }
-                service.setJoystick(dx[index],dy[index]);
-            });
-        }
-        rootLayout.addView(joystick);
+        Button joyStop = new Button(service);
+        joyStop.setText("Joystick durdur");
+        joyStop.setOnClickListener(v -> service.setJoystick(0, 0));
+        rootLayout.addView(joyStop);
         settingsContainer = buildSettingsView();
         settingsContainer.setVisibility(View.GONE);
         rootLayout.addView(settingsContainer);
@@ -217,6 +205,7 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
         setupDrag(dragHandle);
         windowManager.addView(rootLayout, panelParams);
         clampPanelToScreen();
+        showJoystick();
         updateStates();
     }
 
@@ -297,8 +286,17 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
         pickJoy.setText("Joystick merkezini seç");
         pickJoy.setOnClickListener(v -> startTargetPicker(2));
         box.addView(pickJoy);
+        Button pickControl = new Button(service);
+        pickControl.setText("Yuvarlak joystick yerini seç");
+        pickControl.setOnClickListener(v -> startTargetPicker(3));
+        box.addView(pickControl);
+        android.widget.Switch live = new android.widget.Switch(service);
+        live.setText("Canlı sürükleme (deneysel)"); live.setTextColor(Color.WHITE);
+        live.setChecked(liveJoystick);
+        live.setOnCheckedChangeListener((button, checked) -> { liveJoystick = checked; service.setJoystick(0, 0); });
+        box.addView(live);
         TextView joyInfo = new TextView(service);
-        joyInfo.setText("Yön tuşu: 3 sn hareket. ■: tümünü durdur. Paneli hedeflerden uzağa taşı.");
+        joyInfo.setText("Yuvarlak kontrolü oyun hedeflerinden ayrı seçin. Varsayılan: yönü seçip bırakın (3 sn). Canlı mod: basılı tutup sürükleyin; Android iptal edebilir.");
         joyInfo.setTextColor(Color.WHITE); box.addView(joyInfo);
         Button btnStopAll = new Button(service);
         btnStopAll.setText("Tümünü Durdur");
@@ -362,6 +360,7 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
     @SuppressLint("ClickableViewAccessibility")
     private void startTargetPicker(int target) {
         service.stopAll();
+        hideJoystick();
         if (targetOverlay != null) {
             windowManager.removeView(targetOverlay);
             targetOverlay = null;
@@ -373,7 +372,7 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
         overlay.setBackgroundColor(Color.parseColor("#66000000"));
 
         TextView info = new TextView(service);
-        info.setText(target == 2 ? "Oyundaki joystick merkezine dokunun" : target == 0
+        info.setText(target == 3 ? "Yuvarlak kontrol için boş bir alan seçin" : target == 2 ? "Oyundaki joystick merkezine dokunun" : target == 0
                 ? "Ekranda Mavi Skill (MINOR) üzerine 1 kez dokunun"
                 : "Ekranda POT ikonunun üzerine 1 kez dokunun");
         info.setTextColor(Color.WHITE);
@@ -396,7 +395,9 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
                 float rawX = event.getRawX();
                 float rawY = event.getRawY();
 
-                if (target == 2) {
+                if (target == 3) {
+                    prefs.saveControl(rawX, rawY);
+                } else if (target == 2) {
                     prefs.saveJoystick(rawX, rawY, dp(48));
                     Toast.makeText(service, "Joystick merkezi kaydedildi", Toast.LENGTH_SHORT).show();
                 } else if (target == 0) {
@@ -411,6 +412,7 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
 
                 windowManager.removeView(overlay);
                 targetOverlay = null;
+                showJoystick();
                 updateStates();
                 return true;
             }
@@ -419,6 +421,64 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
 
         targetOverlay = overlay;
         windowManager.addView(overlay, params);
+    }
+
+    private void hideJoystick() {
+        if (roundJoystick != null) {
+            try { windowManager.removeView(roundJoystick); } catch (IllegalArgumentException ignored) {}
+            roundJoystick = null;
+        }
+    }
+
+    private void showJoystick() {
+        hideJoystick();
+        if (!prefs.isControlSet() || !prefs.isJoystickSet()) return;
+        int size = dp(112);
+        int x = Math.max(0, Math.min((int) prefs.getControlX() - size/2, service.getResources().getDisplayMetrics().widthPixels-size));
+        int y = Math.max(0, Math.min((int) prefs.getControlY() - size/2, service.getResources().getDisplayMetrics().heightPixels-size));
+        // A touchable overlay must not cover any synthetic touch destination.
+        float r = prefs.getJoystickRadius();
+        if (overlaps(x,y,size,prefs.getJoystickX(),prefs.getJoystickY(),r)
+                || (prefs.isMinorSet() && overlaps(x,y,size,prefs.getMinorX(),prefs.getMinorY(),0))
+                || (prefs.isPotSet() && overlaps(x,y,size,prefs.getPotX(),prefs.getPotY(),0))) {
+            Toast.makeText(service,"Kontrol hedeflerle çakışıyor; başka bir yer seçin",Toast.LENGTH_LONG).show();
+            return;
+        }
+        roundJoystick = new RoundJoystick(service);
+        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(size,size,getOverlayType(),
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT);
+        lp.gravity = Gravity.TOP | Gravity.LEFT; lp.x=x; lp.y=y;
+        windowManager.addView(roundJoystick,lp);
+    }
+    private boolean overlaps(int x,int y,int size,float tx,float ty,float r) {
+        return tx+r>=x && tx-r<=x+size && ty+r>=y && ty-r<=y+size;
+    }
+    private class RoundJoystick extends View {
+        private final android.graphics.Paint paint = new android.graphics.Paint(3);
+        private float dx,dy;
+        RoundJoystick(Context c) { super(c); setContentDescription("360 derece joystick"); }
+        @Override protected void onDraw(android.graphics.Canvas c) {
+            super.onDraw(c); float r=getWidth()/2f, center=r;
+            paint.setColor(0x553B82F6); paint.setStyle(android.graphics.Paint.Style.FILL); c.drawCircle(center,center,r-2,paint);
+            paint.setColor(0xCCFFFFFF); paint.setStyle(android.graphics.Paint.Style.STROKE); paint.setStrokeWidth(dp(2)); c.drawCircle(center,center,r-3,paint);
+            paint.setStyle(android.graphics.Paint.Style.FILL); paint.setColor(0xCC60A5FA); c.drawCircle(center+dx*r*.65f,center+dy*r*.65f,r*.29f,paint);
+        }
+        @Override public boolean onTouchEvent(MotionEvent e) {
+            int action=e.getActionMasked();
+            if (action==MotionEvent.ACTION_DOWN || action==MotionEvent.ACTION_MOVE || action==MotionEvent.ACTION_UP) {
+                float r=getWidth()/2f; if(r<=0) return true;
+                dx=(e.getX()-r)/(r*.65f); dy=(e.getY()-r)/(r*.65f);
+                float len=(float)Math.hypot(dx,dy); if(len>1){dx/=len;dy/=len;} else if(len<.15f){dx=0;dy=0;}
+                if(action==MotionEvent.ACTION_UP){
+                    if(liveJoystick) service.setJoystick(0,0); else service.setJoystick(dx,dy);
+                    dx=0;dy=0;performClick();
+                } else if(liveJoystick) service.setJoystick(dx,dy);
+                invalidate(); return true;
+            }
+            if(action==MotionEvent.ACTION_CANCEL){ dx=0;dy=0; if(liveJoystick) service.setJoystick(0,0); invalidate(); return true; }
+            return true;
+        }
+        @Override public boolean performClick(){super.performClick();return true;}
     }
 
     public void updateStates() {
@@ -471,6 +531,7 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
     }
 
     public void destroy() {
+        hideJoystick();
         if (targetOverlay != null) {
             windowManager.removeView(targetOverlay);
             targetOverlay = null;

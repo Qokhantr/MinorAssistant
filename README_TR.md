@@ -11,3 +11,6 @@ Bu canlı sürükleme perdesi değildir. Android fiziksel dokunmaları iptal ede
 Joystick devam stroke'u ve MINOR/POT tek GestureDescription içinde planlanır.
 Önce oyun dışı test ekranında deneyin. İptal olursa tüm kanallar durur (joystick aktifken).
 APK derlemesi ve cihaz testi yapılmadı. Shizuku çalışma zamanında kullanılmaz.
+
+## v1.5
+Yuvarlak 360 derece kontrol için oyun joystick merkezi ve kontrolün ekran konumu ayrı seçilir. Hedeflerin üstüne kontrol konulamaz. Varsayılan yön seçip bırakma 3 saniye sürer; canlı sürükleme deneysel, Android fiziksel dokunmayı iptal edebilir. Joystick iptali MINOR/POT durumlarını kapatmaz; gerçek eş zamanlı çalışma cihazda doğrulanmadı. Tümünü Durdur güvenlik kontrolü korunur.

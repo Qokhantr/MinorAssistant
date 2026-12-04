@@ -135,7 +135,7 @@ public class MainActivity extends Activity {
 
         TextView guide = new TextView(this);
         guide.setText("\nKullanım:\n"
-                + "• İki izni de verin ve kayan paneli açın. Joystick merkezini seçin; yön tuşları 3 saniyelik deneme hareketi gönderir.\n"
+                + "• İki izni de verin ve kayan paneli açın. Joystick hedefini ve yuvarlak kontrol yerini ayrı seçin. Varsayılan yön seçip bırakma; canlı mod deneysel.\n"
                 + "• Paneldeki ⚙ simgesine basarak MINOR ve POT noktalarını ekranda seçin.\n"
                 + "• MINOR (3–15/sn) ve POT (100–2000ms) düğmeleriyle tek dokunuşla başlatıp durdurun.\n"
                 + "• Poco X7 Pro (HyperOS/MIUI): Erişilebilirlik ayarı kısıtlıysa Uygulama Bilgisi > Sağ üst menü > Kısıtlı ayarlara izin ver seçeneğini açın.");
