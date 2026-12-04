@@ -30,11 +30,14 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Test tap scheduling
+        run: bash tests/run.sh
+
       - name: Build debug APK
         run: gradle :app:assembleDebug --no-daemon
 
       - uses: actions/upload-artifact@v7
         with:
-          name: MinorAssistant-debug-apk
+          name: TouchPro-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

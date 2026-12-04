@@ -1,5 +1,1 @@
-<resources>
-<string name="app_name">Dokunma Noktaları</string>
-<string name="service_name">Dokunma Noktaları Servisi</string>
-<string name="accessibility_desc">Kullanıcının seçtiği konumlara, kullanıcı başlattığında sınırlı sayıda dokunma gönderir.</string>
-</resources>
+<resources><string name="app_name">Touch Pro</string><string name="service_name">Touch Pro — Dokunma Kontrolü</string><string name="accessibility_desc">Kullanıcının seçtiği ekran koordinatlarına, yalnızca başlatılan dokunma grubu çalışırken dokunur. Ayarlar yerelde tutulur. Ekran içeriği okunmaz.</string></resources>

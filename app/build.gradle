@@ -10,8 +10,8 @@ android {
         applicationId "com.minorassistant"
         minSdk 26
         targetSdk 34
-        versionCode 8
-        versionName "2.0-points"
+        versionCode 9
+        versionName "2.1-touch-pro"
     }
 
 
