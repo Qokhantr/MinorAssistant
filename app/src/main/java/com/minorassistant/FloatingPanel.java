@@ -233,10 +233,10 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
         box.addView(txtMinorSliderLabel);
 
         SeekBar seekMinor = new SeekBar(service);
-        seekMinor.setMax(5);
+        seekMinor.setMax(12);
         int currentMinorCps = Math.min(15,
-                Math.max(10, Math.round(1000f / prefs.getMinorIntervalMs())));
-        seekMinor.setProgress(currentMinorCps - 10);
+                Math.max(3, Math.round(1000f / prefs.getMinorIntervalMs())));
+        seekMinor.setProgress(currentMinorCps - 3);
         seekMinor.setTag("minor");
         seekMinor.setOnSeekBarChangeListener(this);
         box.addView(seekMinor);
@@ -460,7 +460,7 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
     public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
         Object tag = seekBar.getTag();
         if ("minor".equals(tag)) {
-            int cps = 10 + progress;
+            int cps = 3 + progress;
             int ms = Math.round(1000f / cps);
             prefs.setMinorIntervalMs(ms);
             updateStates();

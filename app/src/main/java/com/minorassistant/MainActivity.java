@@ -21,6 +21,11 @@ import java.util.List;
 
 public class MainActivity extends Activity {
 
+    private TextView txtShizuku;
+    private final rikka.shizuku.Shizuku.OnRequestPermissionResultListener permissionResult = (code, result) -> runOnUiThread(() -> {
+        refreshStatus();
+        if (MinorService.getInstance() != null) MinorService.getInstance().connectShell();
+    });
     private TextView txtOverlayStatus;
     private TextView txtAccessStatus;
 
@@ -107,6 +112,20 @@ public class MainActivity extends Activity {
         });
         card.addView(btnAccess);
 
+        txtShizuku = new TextView(this);
+        card.addView(txtShizuku);
+        Button shizukuButton = new Button(this);
+        shizukuButton.setText("3. Shizuku izni ver / bağlan");
+        shizukuButton.setOnClickListener(v -> {
+            try {
+                if (!rikka.shizuku.Shizuku.pingBinder()) { Toast.makeText(this, "Shizuku uygulamasını başlatın", Toast.LENGTH_SHORT).show(); return; }
+                if (rikka.shizuku.Shizuku.checkSelfPermission() != 0) rikka.shizuku.Shizuku.requestPermission(42);
+                else if (MinorService.getInstance() != null) MinorService.getInstance().connectShell();
+                refreshStatus();
+            } catch (Exception e) { Toast.makeText(this, "Shizuku bağlantı hatası", Toast.LENGTH_SHORT).show(); }
+        });
+        card.addView(shizukuButton);
+        rikka.shizuku.Shizuku.addRequestPermissionResultListener(permissionResult);
         root.addView(card);
 
         Button btnShowPanel = new Button(this);
@@ -135,9 +154,9 @@ public class MainActivity extends Activity {
 
         TextView guide = new TextView(this);
         guide.setText("\nKullanım:\n"
-                + "• İki izni de verin ve kayan paneli açın.\n"
+                + "• Üç izni de verin ve kayan paneli açın.\n"
                 + "• Paneldeki ⚙ simgesine basarak MINOR ve POT noktalarını ekranda seçin.\n"
-                + "• MINOR (10–15/sn) ve POT (100–2000ms) düğmeleriyle tek dokunuşla başlatıp durdurun.\n"
+                + "• MINOR (3–15/sn) ve POT (100–2000ms) düğmeleriyle tek dokunuşla başlatıp durdurun.\n"
                 + "• Poco X7 Pro (HyperOS/MIUI): Erişilebilirlik ayarı kısıtlıysa Uygulama Bilgisi > Sağ üst menü > Kısıtlı ayarlara izin ver seçeneğini açın.");
         guide.setTextColor(Color.parseColor("#C9D1D9"));
         guide.setTextSize(13);
@@ -158,6 +177,10 @@ public class MainActivity extends Activity {
     }
 
     private void refreshStatus() {
+        boolean shizukuOk = false;
+        try { shizukuOk = rikka.shizuku.Shizuku.pingBinder() && rikka.shizuku.Shizuku.checkSelfPermission() == 0; } catch (Exception ignored) {}
+        txtShizuku.setText(shizukuOk ? "Shizuku: İZİN VAR" : "Shizuku: BAĞLANTI / İZİN GEREKLİ");
+        txtShizuku.setTextColor(Color.WHITE);
         boolean overlayOk = Settings.canDrawOverlays(this);
         txtOverlayStatus.setText(overlayOk
                 ? "Ekran Üstü Gösterim: AKTİF ✓"
@@ -173,6 +196,11 @@ public class MainActivity extends Activity {
         txtAccessStatus.setTextColor(accessOk
                 ? Color.parseColor("#3FB950")
                 : Color.parseColor("#F85149"));
+    }
+
+    @Override protected void onDestroy() {
+        rikka.shizuku.Shizuku.removeRequestPermissionResultListener(permissionResult);
+        super.onDestroy();
     }
 
     private boolean isAccessibilityEnabled() {

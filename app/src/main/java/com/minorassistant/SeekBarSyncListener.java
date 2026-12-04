@@ -16,7 +16,7 @@ public class SeekBarSyncListener implements SeekBar.OnSeekBarChangeListener {
     @Override
     public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
         if (isMinor) {
-            int cps = 10 + progress;
+            int cps = 3 + progress;
             prefs.setMinorIntervalMs(Math.round(1000f / cps));
         } else {
             prefs.setPotIntervalMs(100 + (progress * 100));
