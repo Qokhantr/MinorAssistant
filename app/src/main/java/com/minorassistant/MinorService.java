@@ -30,6 +30,18 @@ public class MinorService extends AccessibilityService {
     private boolean pendingMinorTap = false;
     private boolean pendingPotTap = false;
 
+    private GestureDescription.StrokeDescription joyStroke;
+    private float joyX, joyY, joyDx, joyDy;
+    private boolean joyRunning;
+    private long joyUntil;
+    public void setJoystick(float dx, float dy) {
+        if (dx == 0 && dy == 0) { joyRunning = false; requestScheduler(); return; }
+        if (!prefs.isJoystickSet()) return;
+        joyDx = dx; joyDy = dy; joyRunning = true;
+        joyUntil = SystemClock.uptimeMillis() + 3000;
+        requestScheduler();
+    }
+    public boolean isJoystickRunning() { return joyRunning; }
     private long nextMinorAt = 0L;
     private long nextPotAt = 0L;
 
@@ -112,11 +124,13 @@ public class MinorService extends AccessibilityService {
     }
 
     public void stopAll() {
+        joyRunning = false;
         minorRunning = false;
         potRunning = false;
         pendingMinorTap = false;
         pendingPotTap = false;
         tapHandler.removeCallbacks(tapScheduler);
+        requestScheduler();
         updatePanel();
     }
 
@@ -134,7 +148,7 @@ public class MinorService extends AccessibilityService {
 
     private void requestScheduler() {
         tapHandler.removeCallbacks(tapScheduler);
-        if (minorRunning || potRunning || pendingMinorTap || pendingPotTap) {
+        if (minorRunning || potRunning || pendingMinorTap || pendingPotTap || joyRunning || joyStroke != null) {
             tapHandler.post(tapScheduler);
         }
     }
@@ -156,7 +170,8 @@ public class MinorService extends AccessibilityService {
             nextPotAt = now + Math.max(100, prefs.getPotIntervalMs());
         }
 
-        if (pendingMinorTap || pendingPotTap) {
+        if (joyRunning && now >= joyUntil) joyRunning = false;
+        if (pendingMinorTap || pendingPotTap || joyRunning || joyStroke != null) {
             dispatchPendingTaps();
             return;
         }
@@ -174,7 +189,7 @@ public class MinorService extends AccessibilityService {
         boolean sentMinor = pendingMinorTap && minorRunning && prefs.isMinorSet();
         boolean sentPot = pendingPotTap && potRunning && prefs.isPotSet();
 
-        if (!sentMinor && !sentPot) {
+        if (!sentMinor && !sentPot && !joyRunning && joyStroke == null) {
             pendingMinorTap = false;
             pendingPotTap = false;
             requestScheduler();
@@ -188,6 +203,26 @@ public class MinorService extends AccessibilityService {
             builder.addStroke(createTapStroke(prefs.getPotX(), prefs.getPotY()));
         }
 
+        GestureDescription.StrokeDescription nextJoy = null;
+        if (joyRunning || joyStroke != null) {
+            Path path = new Path();
+            float startX = joyStroke == null ? prefs.getJoystickX() : joyX;
+            float startY = joyStroke == null ? prefs.getJoystickY() : joyY;
+            float targetX = joyRunning ? prefs.getJoystickX() + joyDx * prefs.getJoystickRadius() : startX;
+            float targetY = joyRunning ? prefs.getJoystickY() + joyDy * prefs.getJoystickRadius() : startY;
+            android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+            targetX = Math.max(0, Math.min(dm.widthPixels - 1, targetX));
+            targetY = Math.max(0, Math.min(dm.heightPixels - 1, targetY));
+            path.moveTo(startX, startY);
+            if (startX != targetX || startY != targetY) path.lineTo(targetX, targetY);
+            GestureDescription.StrokeDescription stroke = joyStroke == null
+                    ? new GestureDescription.StrokeDescription(path, 0, TAP_DURATION_MS, joyRunning)
+                    : joyStroke.continueStroke(path, 0, TAP_DURATION_MS, joyRunning);
+            builder.addStroke(stroke);
+            if (joyRunning) nextJoy = stroke;
+            joyX = targetX; joyY = targetY;
+        }
+        final GestureDescription.StrokeDescription acceptedJoy = nextJoy;
         // Sadece kabul edilen gesture'ın bekleyen işaretlerini temizliyoruz.
         // dispatchGesture false dönerse 25 ms sonra yeniden denenecek.
         gestureInProgress = true;
@@ -201,6 +236,11 @@ public class MinorService extends AccessibilityService {
             @Override
             public void onCancelled(GestureDescription gestureDescription) {
                 gestureInProgress = false;
+                if (joyStroke != null || joyRunning) {
+                    joyStroke = null; stopAll();
+                    android.widget.Toast.makeText(MinorService.this, "Joystick akışı iptal edildi; tümü durdu", android.widget.Toast.LENGTH_SHORT).show();
+                    return;
+                }
                 // İptal edilen dokunuşları, ilgili kanal hâlâ açıksa yeniden sıraya al.
                 // Kullanıcı kanalı kapattıysa sonradan tekrar dokunma gönderme.
                 if (sentMinor && minorRunning) pendingMinorTap = true;
@@ -214,10 +254,12 @@ public class MinorService extends AccessibilityService {
         }, tapHandler);
 
         if (accepted) {
+            joyStroke = acceptedJoy;
             if (sentMinor) pendingMinorTap = false;
             if (sentPot) pendingPotTap = false;
         } else {
             gestureInProgress = false;
+            if (joyStroke != null || joyRunning) { joyStroke = null; stopAll(); return; }
             tapHandler.postDelayed(tapScheduler, RETRY_DELAY_MS);
         }
     }
@@ -234,6 +276,7 @@ public class MinorService extends AccessibilityService {
 
     @Override
     public void onInterrupt() {
+        joyStroke = null;
         stopAll();
         gestureInProgress = false;
     }

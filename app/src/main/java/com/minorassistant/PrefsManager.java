@@ -57,6 +57,13 @@ public class PrefsManager {
         prefs.edit().putInt("pot_interval_ms", Math.max(100, ms)).apply();
     }
 
+    public boolean isJoystickSet() { return prefs.getBoolean("joy_set", false); }
+    public float getJoystickX() { return prefs.getFloat("joy_x", 0); }
+    public float getJoystickY() { return prefs.getFloat("joy_y", 0); }
+    public float getJoystickRadius() { return prefs.getFloat("joy_radius", 100); }
+    public void saveJoystick(float x, float y, float radius) {
+        prefs.edit().putFloat("joy_x", x).putFloat("joy_y", y).putFloat("joy_radius", radius).putBoolean("joy_set", true).apply();
+    }
     // Panel konumu
     public int getPanelX() { return prefs.getInt("panel_x", 60); }
     public int getPanelY() { return prefs.getInt("panel_y", 220); }

@@ -180,6 +180,24 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
         topRow.addView(btnSettings);
         rootLayout.addView(topRow);
 
+        LinearLayout joystick = new LinearLayout(service);
+        joystick.setOrientation(LinearLayout.HORIZONTAL);
+        String[] directions = {"←", "↑", "■", "↓", "→"};
+        float[] dx = {-1, 0, 0, 0, 1};
+        float[] dy = {0, -1, 0, 1, 0};
+        for (int i=0; i<directions.length; i++) {
+            final int index=i;
+            Button b = new Button(service);
+            b.setText(directions[i]); b.setMinWidth(0); b.setMinimumWidth(0);
+            b.setPadding(dp(4),0,dp(4),0);
+            joystick.addView(b, new LinearLayout.LayoutParams(0, dp(40), 1));
+            b.setOnClickListener(v -> {
+                if (index==2) { service.stopAll(); return; }
+                if (!prefs.isJoystickSet()) { Toast.makeText(service,"Önce joystick merkezini seç",Toast.LENGTH_SHORT).show(); return; }
+                service.setJoystick(dx[index],dy[index]);
+            });
+        }
+        rootLayout.addView(joystick);
         settingsContainer = buildSettingsView();
         settingsContainer.setVisibility(View.GONE);
         rootLayout.addView(settingsContainer);
@@ -224,7 +242,7 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
         btnPickMinor.setTextSize(11);
         btnPickMinor.setTextColor(Color.WHITE);
         btnPickMinor.setBackground(roundBg(Color.parseColor("#1F6FEB"), 8, 0));
-        btnPickMinor.setOnClickListener(v -> startTargetPicker(true));
+        btnPickMinor.setOnClickListener(v -> startTargetPicker(0));
         box.addView(btnPickMinor);
 
         txtMinorSliderLabel = new TextView(service);
@@ -258,7 +276,7 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
         btnPickPot.setTextSize(11);
         btnPickPot.setTextColor(Color.WHITE);
         btnPickPot.setBackground(roundBg(Color.parseColor("#D29922"), 8, 0));
-        btnPickPot.setOnClickListener(v -> startTargetPicker(false));
+        btnPickPot.setOnClickListener(v -> startTargetPicker(1));
         box.addView(btnPickPot);
 
         txtPotSliderLabel = new TextView(service);
@@ -275,6 +293,13 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
         seekPot.setOnSeekBarChangeListener(this);
         box.addView(seekPot);
 
+        Button pickJoy = new Button(service);
+        pickJoy.setText("Joystick merkezini seç");
+        pickJoy.setOnClickListener(v -> startTargetPicker(2));
+        box.addView(pickJoy);
+        TextView joyInfo = new TextView(service);
+        joyInfo.setText("Yön tuşu: 3 sn hareket. ■: tümünü durdur. Paneli hedeflerden uzağa taşı.");
+        joyInfo.setTextColor(Color.WHITE); box.addView(joyInfo);
         Button btnStopAll = new Button(service);
         btnStopAll.setText("Tümünü Durdur");
         btnStopAll.setAllCaps(false);
@@ -335,7 +360,7 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    private void startTargetPicker(boolean isMinor) {
+    private void startTargetPicker(int target) {
         service.stopAll();
         if (targetOverlay != null) {
             windowManager.removeView(targetOverlay);
@@ -348,7 +373,7 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
         overlay.setBackgroundColor(Color.parseColor("#66000000"));
 
         TextView info = new TextView(service);
-        info.setText(isMinor
+        info.setText(target == 2 ? "Oyundaki joystick merkezine dokunun" : target == 0
                 ? "Ekranda Mavi Skill (MINOR) üzerine 1 kez dokunun"
                 : "Ekranda POT ikonunun üzerine 1 kez dokunun");
         info.setTextColor(Color.WHITE);
@@ -371,7 +396,10 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
                 float rawX = event.getRawX();
                 float rawY = event.getRawY();
 
-                if (isMinor) {
+                if (target == 2) {
+                    prefs.saveJoystick(rawX, rawY, dp(48));
+                    Toast.makeText(service, "Joystick merkezi kaydedildi", Toast.LENGTH_SHORT).show();
+                } else if (target == 0) {
                     prefs.saveMinorPos(rawX, rawY);
                     Toast.makeText(service, "MINOR konumu kaydedildi",
                             Toast.LENGTH_SHORT).show();
