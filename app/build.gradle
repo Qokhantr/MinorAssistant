@@ -10,11 +10,10 @@ android {
         applicationId "com.minorassistant"
         minSdk 26
         targetSdk 34
-        versionCode 7
-        versionName "1.6-single-joystick"
+        versionCode 8
+        versionName "2.0-points"
     }
 
-    buildFeatures { aidl true }
 
     buildTypes {
         release {
@@ -29,6 +28,4 @@ android {
 }
 
 dependencies {
-    implementation "dev.rikka.shizuku:api:13.1.5"
-    implementation "dev.rikka.shizuku:provider:13.1.5"
 }
