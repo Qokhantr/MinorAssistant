@@ -23,32 +23,79 @@ public class MinorService extends AccessibilityService {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private ITapService shell;
     private boolean bound;
+    private boolean destroyed;
+    private ServiceConnection connection;
+    private String connectionStatus = "BEKLENİYOR";
     private final Shizuku.UserServiceArgs args = new Shizuku.UserServiceArgs(
         new ComponentName("com.minorassistant", "com.minorassistant.ShellTapService"))
-        .daemon(false).processNameSuffix("tap").version(2);
-    private final ServiceConnection connection = new ServiceConnection() {
-        public void onServiceConnected(ComponentName name, IBinder binder) {
-            shell = ITapService.Stub.asInterface(binder);
-            try { binder.linkToDeath(() -> tapHandler.post(() -> disconnected()), 0); }
-            catch (Exception e) { disconnected(); }
-        }
-        public void onServiceDisconnected(ComponentName name) { disconnected(); }
+        .daemon(false).processNameSuffix("tap").version(3);
+    private final Runnable retry = this::connectShell;
+    private final Runnable timeout = () -> {
+        if (shell == null && bound) failConnection("Bağlantı zaman aşımı", null);
     };
-    private final Shizuku.OnBinderDeadListener dead = () -> tapHandler.post(this::disconnected);
-    private void disconnected() { shell = null; bound = false; stopAll(); }
+    private final Shizuku.OnBinderDeadListener dead = () -> tapHandler.post(() -> failConnection("Shizuku bağlantısı kesildi", null));
+    private final Shizuku.OnBinderReceivedListener received = () -> tapHandler.post(this::connectShell);
+    public String getConnectionStatus() { return connectionStatus; }
+    private void failConnection(String reason, Throwable error) {
+        if (destroyed) return;
+        android.util.Log.w("MinorService", reason, error);
+        connectionStatus = reason;
+        shell = null;
+        stopAll();
+        releaseConnection();
+        tapHandler.removeCallbacks(retry);
+        tapHandler.postDelayed(retry, 5000);
+    }
+    private void releaseConnection() {
+        tapHandler.removeCallbacks(timeout);
+        ServiceConnection old = connection;
+        connection = null;
+        bound = false;
+        if (old != null) {
+            try { Shizuku.unbindUserService(args, old, true); }
+            catch (Exception e) { android.util.Log.w("MinorService", "unbind", e); }
+        }
+    }
     public void connectShell() {
-        if (bound || shell != null) return;
+        if (destroyed || bound || shell != null) return;
+        tapHandler.removeCallbacks(retry);
         try {
-            if (Shizuku.pingBinder() && Shizuku.checkSelfPermission() == 0) {
-                bound = true;
-                Shizuku.bindUserService(args, connection);
+            if (!Shizuku.pingBinder() || Shizuku.checkSelfPermission() != 0) {
+                connectionStatus = "İZİN / SHIZUKU GEREKLİ";
+                tapHandler.postDelayed(retry, 5000);
+                return;
             }
-        } catch (Exception e) { disconnected(); }
+            connectionStatus = "BAĞLANIYOR";
+            connection = new ServiceConnection() {
+                public void onServiceConnected(ComponentName name, IBinder binder) {
+                    tapHandler.post(() -> {
+                        if (destroyed || connection != this) return;
+                        tapHandler.removeCallbacks(timeout);
+                        try {
+                            binder.linkToDeath(() -> tapHandler.post(() -> {
+                                if (connection == this) failConnection("Binder bağlantısı kesildi", null);
+                            }), 0);
+                            shell = ITapService.Stub.asInterface(binder);
+                            connectionStatus = "BAĞLI";
+                            android.util.Log.i("MinorService", "ShellTapService connected");
+                        } catch (Exception e) { failConnection("Binder hatası", e); }
+                    });
+                }
+                public void onServiceDisconnected(ComponentName name) {
+                    tapHandler.post(() -> { if (connection == this) failConnection("Servis ayrıldı", null); });
+                }
+            };
+            bound = true;
+            android.util.Log.i("MinorService", "Binding ShellTapService");
+            Shizuku.bindUserService(args, connection);
+            tapHandler.postDelayed(timeout, 12000);
+        } catch (Exception e) { failConnection("Bağlantı hatası", e); }
     }
     private boolean ready() {
         if (shell != null && shell.asBinder().isBinderAlive()) return true;
+        if (shell != null) failConnection("Binder geçersiz", null);
         connectShell();
-        Toast.makeText(this, "Shizuku izni ve bağlantısını kontrol edin; tekrar deneyin.", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, connectionStatus, Toast.LENGTH_SHORT).show();
         return false;
     }
 
@@ -76,6 +123,7 @@ public class MinorService extends AccessibilityService {
         instance = this;
         prefs = new PrefsManager(this);
         Shizuku.addBinderDeadListener(dead);
+        Shizuku.addBinderReceivedListener(received);
         connectShell();
 
         if (Settings.canDrawOverlays(this)) {
@@ -219,7 +267,7 @@ public class MinorService extends AccessibilityService {
         gestureInProgress = true;
         worker.execute(() -> {
             boolean ok = false;
-            try { ok = target.tap(x, y); } catch (Exception ignored) {}
+            try { ok = target.tap(x, y); } catch (Exception e) { android.util.Log.e("MinorService", "tap failed", e); }
             final boolean success = ok;
             tapHandler.post(() -> {
                 gestureInProgress = false;
@@ -242,7 +290,10 @@ public class MinorService extends AccessibilityService {
     public void onDestroy() {
         stopAll();
         Shizuku.removeBinderDeadListener(dead);
-        try { if (bound) Shizuku.unbindUserService(args, connection, true); } catch (Exception ignored) {}
+        destroyed = true;
+        Shizuku.removeBinderReceivedListener(received);
+        releaseConnection();
+        shell = null;
         worker.shutdownNow();
         tapHandler.removeCallbacksAndMessages(null);
 

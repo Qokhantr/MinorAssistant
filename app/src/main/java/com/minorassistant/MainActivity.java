@@ -22,6 +22,10 @@ import java.util.List;
 public class MainActivity extends Activity {
 
     private TextView txtShizuku;
+    private final android.os.Handler statusHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable statusTick = new Runnable() {
+        public void run() { refreshStatus(); statusHandler.postDelayed(this, 1000); }
+    };
     private final rikka.shizuku.Shizuku.OnRequestPermissionResultListener permissionResult = (code, result) -> runOnUiThread(() -> {
         refreshStatus();
         if (MinorService.getInstance() != null) MinorService.getInstance().connectShell();
@@ -170,6 +174,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        statusHandler.removeCallbacks(statusTick);
+        statusHandler.post(statusTick);
+        if (MinorService.getInstance() != null) MinorService.getInstance().connectShell();
         refreshStatus();
         if (Settings.canDrawOverlays(this) && MinorService.getInstance() != null) {
             MinorService.getInstance().showFloatingPanel();
@@ -179,7 +186,8 @@ public class MainActivity extends Activity {
     private void refreshStatus() {
         boolean shizukuOk = false;
         try { shizukuOk = rikka.shizuku.Shizuku.pingBinder() && rikka.shizuku.Shizuku.checkSelfPermission() == 0; } catch (Exception ignored) {}
-        txtShizuku.setText(shizukuOk ? "Shizuku: İZİN VAR" : "Shizuku: BAĞLANTI / İZİN GEREKLİ");
+        MinorService service = MinorService.getInstance();
+        txtShizuku.setText(shizukuOk ? "Shizuku: İZİN VAR / " + (service == null ? "ERİŞİLEBİLİRLİK BEKLENİYOR" : service.getConnectionStatus()) : "Shizuku: BAĞLANTI / İZİN GEREKLİ");
         txtShizuku.setTextColor(Color.WHITE);
         boolean overlayOk = Settings.canDrawOverlays(this);
         txtOverlayStatus.setText(overlayOk
@@ -198,7 +206,13 @@ public class MainActivity extends Activity {
                 : Color.parseColor("#F85149"));
     }
 
+    @Override protected void onPause() {
+        statusHandler.removeCallbacks(statusTick);
+        super.onPause();
+    }
+
     @Override protected void onDestroy() {
+        statusHandler.removeCallbacks(statusTick);
         rikka.shizuku.Shizuku.removeRequestPermissionResultListener(permissionResult);
         super.onDestroy();
     }
