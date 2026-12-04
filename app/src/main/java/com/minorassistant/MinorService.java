@@ -33,6 +33,8 @@ public class MinorService extends AccessibilityService {
     private GestureDescription.StrokeDescription joyStroke;
     private float joyX, joyY, joyDx, joyDy;
     private boolean joyRunning;
+    private boolean controlTouch;
+    public void setControlTouch(boolean active) { controlTouch = active; if (!active) requestScheduler(); }
     private long joyUntil;
     public void setJoystick(float dx, float dy) {
         if (dx == 0 && dy == 0) { joyRunning = false; requestScheduler(); return; }
@@ -154,7 +156,7 @@ public class MinorService extends AccessibilityService {
     }
 
     private void runTapScheduler() {
-        if (prefs == null || gestureInProgress) return;
+        if (prefs == null || gestureInProgress || controlTouch) return;
 
         long now = SystemClock.uptimeMillis();
 

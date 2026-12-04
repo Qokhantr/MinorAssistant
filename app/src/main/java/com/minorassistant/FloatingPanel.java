@@ -40,7 +40,6 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
 
     private View targetOverlay;
     private RoundJoystick roundJoystick;
-    private boolean liveJoystick = false;
     private boolean expanded = false;
 
     public FloatingPanel(MinorService service, PrefsManager prefs) {
@@ -290,13 +289,8 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
         pickControl.setText("Yuvarlak joystick yerini seç");
         pickControl.setOnClickListener(v -> startTargetPicker(3));
         box.addView(pickControl);
-        android.widget.Switch live = new android.widget.Switch(service);
-        live.setText("Canlı sürükleme (deneysel)"); live.setTextColor(Color.WHITE);
-        live.setChecked(liveJoystick);
-        live.setOnCheckedChangeListener((button, checked) -> { liveJoystick = checked; service.setJoystick(0, 0); });
-        box.addView(live);
         TextView joyInfo = new TextView(service);
-        joyInfo.setText("Yuvarlak kontrolü oyun hedeflerinden ayrı seçin. Varsayılan: yönü seçip bırakın (3 sn). Canlı mod: basılı tutup sürükleyin; Android iptal edebilir.");
+        joyInfo.setText("Tek yuvarlak kontrol: yönü sürükleyip bırakın; 3 saniye hareket. Merkeze dokunarak durdurun. Kontrolü oyun hedeflerinden ayrı yerleştirin.");
         joyInfo.setTextColor(Color.WHITE); box.addView(joyInfo);
         Button btnStopAll = new Button(service);
         btnStopAll.setText("Tümünü Durdur");
@@ -424,6 +418,7 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
     }
 
     private void hideJoystick() {
+        service.setControlTouch(false);
         if (roundJoystick != null) {
             try { windowManager.removeView(roundJoystick); } catch (IllegalArgumentException ignored) {}
             roundJoystick = null;
@@ -432,23 +427,32 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
 
     private void showJoystick() {
         hideJoystick();
-        if (!prefs.isControlSet() || !prefs.isJoystickSet()) return;
+
         int size = dp(112);
-        int x = Math.max(0, Math.min((int) prefs.getControlX() - size/2, service.getResources().getDisplayMetrics().widthPixels-size));
-        int y = Math.max(0, Math.min((int) prefs.getControlY() - size/2, service.getResources().getDisplayMetrics().heightPixels-size));
-        // A touchable overlay must not cover any synthetic touch destination.
-        float r = prefs.getJoystickRadius();
-        if (overlaps(x,y,size,prefs.getJoystickX(),prefs.getJoystickY(),r)
-                || (prefs.isMinorSet() && overlaps(x,y,size,prefs.getMinorX(),prefs.getMinorY(),0))
-                || (prefs.isPotSet() && overlaps(x,y,size,prefs.getPotX(),prefs.getPotY(),0))) {
-            Toast.makeText(service,"Kontrol hedeflerle çakışıyor; başka bir yer seçin",Toast.LENGTH_LONG).show();
-            return;
+        android.util.DisplayMetrics dm = new android.util.DisplayMetrics();
+        windowManager.getDefaultDisplay().getRealMetrics(dm);
+        int x = Math.max(0, Math.min(prefs.isControlSet() ? (int)prefs.getControlX()-size/2 : dp(16), dm.widthPixels-size));
+        int y = Math.max(0, Math.min(prefs.isControlSet() ? (int)prefs.getControlY()-size/2 : dm.heightPixels/2-size/2, dm.heightPixels-size));
+        if (blocked(x,y,size)) {
+            boolean found=false;
+            for (int yy=0; yy<=dm.heightPixels-size && !found; yy+=Math.max(1,size/2)) {
+                for(int xx=0;xx<=dm.widthPixels-size;xx+=Math.max(1,size/2)) {
+                    if (!blocked(xx,yy,size)) { x=xx; y=yy; found=true; break; }
+                }
+            }
+            if (!found) { Toast.makeText(service,"Joystick için boş alan bulunamadı",Toast.LENGTH_LONG).show(); return; }
+            Toast.makeText(service,"Joystick hedeflerle çakıştığı için boş alana taşındı",Toast.LENGTH_LONG).show();
         }
         roundJoystick = new RoundJoystick(service);
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(size,size,getOverlayType(),
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.TOP | Gravity.LEFT; lp.x=x; lp.y=y;
         windowManager.addView(roundJoystick,lp);
+    }
+    private boolean blocked(int x,int y,int size) {
+        return (prefs.isJoystickSet() && overlaps(x,y,size,prefs.getJoystickX(),prefs.getJoystickY(),prefs.getJoystickRadius()))
+                || (prefs.isMinorSet() && overlaps(x,y,size,prefs.getMinorX(),prefs.getMinorY(),0))
+                || (prefs.isPotSet() && overlaps(x,y,size,prefs.getPotX(),prefs.getPotY(),0));
     }
     private boolean overlaps(int x,int y,int size,float tx,float ty,float r) {
         return tx+r>=x && tx-r<=x+size && ty+r>=y && ty-r<=y+size;
@@ -465,17 +469,19 @@ public class FloatingPanel implements SeekBar.OnSeekBarChangeListener {
         }
         @Override public boolean onTouchEvent(MotionEvent e) {
             int action=e.getActionMasked();
+            if(action==MotionEvent.ACTION_DOWN) service.setControlTouch(true);
+            if(action==MotionEvent.ACTION_CANCEL) service.setControlTouch(false);
             if (action==MotionEvent.ACTION_DOWN || action==MotionEvent.ACTION_MOVE || action==MotionEvent.ACTION_UP) {
                 float r=getWidth()/2f; if(r<=0) return true;
                 dx=(e.getX()-r)/(r*.65f); dy=(e.getY()-r)/(r*.65f);
                 float len=(float)Math.hypot(dx,dy); if(len>1){dx/=len;dy/=len;} else if(len<.15f){dx=0;dy=0;}
                 if(action==MotionEvent.ACTION_UP){
-                    if(liveJoystick) service.setJoystick(0,0); else service.setJoystick(dx,dy);
-                    dx=0;dy=0;performClick();
-                } else if(liveJoystick) service.setJoystick(dx,dy);
+                    if (prefs.isJoystickSet()) service.setJoystick(dx,dy); else Toast.makeText(service,"Önce oyun joystick merkezini seçin",Toast.LENGTH_SHORT).show();
+                    dx=0;dy=0;service.setControlTouch(false);performClick();
+                }
                 invalidate(); return true;
             }
-            if(action==MotionEvent.ACTION_CANCEL){ dx=0;dy=0; if(liveJoystick) service.setJoystick(0,0); invalidate(); return true; }
+            if(action==MotionEvent.ACTION_CANCEL){ dx=0;dy=0;  invalidate(); return true; }
             return true;
         }
         @Override public boolean performClick(){super.performClick();return true;}
