@@ -1,10 +1,17 @@
 package com.minorassistant;
 
 import android.accessibilityservice.AccessibilityService;
-import android.accessibilityservice.GestureDescription;
-import android.graphics.Path;
+import android.content.ComponentName;
+import android.content.ServiceConnection;
+import android.os.IBinder;
+import android.widget.Toast;
+import rikka.shizuku.Shizuku;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ExecutorService;
+
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.accessibility.AccessibilityEvent;
 
@@ -12,56 +19,64 @@ public class MinorService extends AccessibilityService {
 
     private static MinorService instance;
 
-    private final Handler minorHandler = new Handler(Looper.getMainLooper());
-    private final Handler potHandler = new Handler(Looper.getMainLooper());
+    private final Handler tapHandler = new Handler(Looper.getMainLooper());
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private ITapService shell;
+    private boolean bound;
+    private final Shizuku.UserServiceArgs args = new Shizuku.UserServiceArgs(
+        new ComponentName("com.minorassistant", "com.minorassistant.ShellTapService"))
+        .daemon(false).processNameSuffix("tap").version(2);
+    private final ServiceConnection connection = new ServiceConnection() {
+        public void onServiceConnected(ComponentName name, IBinder binder) {
+            shell = ITapService.Stub.asInterface(binder);
+            try { binder.linkToDeath(() -> tapHandler.post(() -> disconnected()), 0); }
+            catch (Exception e) { disconnected(); }
+        }
+        public void onServiceDisconnected(ComponentName name) { disconnected(); }
+    };
+    private final Shizuku.OnBinderDeadListener dead = () -> tapHandler.post(this::disconnected);
+    private void disconnected() { shell = null; bound = false; stopAll(); }
+    public void connectShell() {
+        if (bound || shell != null) return;
+        try {
+            if (Shizuku.pingBinder() && Shizuku.checkSelfPermission() == 0) {
+                bound = true;
+                Shizuku.bindUserService(args, connection);
+            }
+        } catch (Exception e) { disconnected(); }
+    }
+    private boolean ready() {
+        if (shell != null && shell.asBinder().isBinderAlive()) return true;
+        connectShell();
+        Toast.makeText(this, "Shizuku izni ve bağlantısını kontrol edin; tekrar deneyin.", Toast.LENGTH_SHORT).show();
+        return false;
+    }
 
     private PrefsManager prefs;
     private FloatingPanel floatingPanel;
 
     private boolean minorRunning = false;
     private boolean potRunning = false;
-
-    // Tek seferde yalnızca bir enjeksiyon aktiftir; kullanıcı parmağındaki
-    // hareket ve dokunuşlar diğer zamanlayıcı tarafından kesilmez.
     private boolean gestureInProgress = false;
+    private boolean pendingMinorTap = false;
+    private boolean pendingPotTap = false;
 
-    private static final long TAP_DURATION_MS = 40L;
+    private long nextMinorAt = 0L;
+    private long nextPotAt = 0L;
 
     public static MinorService getInstance() {
         return instance;
     }
 
-    private final Runnable minorRunnable = new Runnable() {
-        @Override
-        public void run() {
-            if (!minorRunning) return;
-
-            if (!gestureInProgress && prefs.isMinorSet()) {
-                performTap(prefs.getMinorX(), prefs.getMinorY());
-            }
-
-            minorHandler.postDelayed(this, Math.max(67, prefs.getMinorIntervalMs()));
-        }
-    };
-
-    private final Runnable potRunnable = new Runnable() {
-        @Override
-        public void run() {
-            if (!potRunning) return;
-
-            if (!gestureInProgress && prefs.isPotSet()) {
-                performTap(prefs.getPotX(), prefs.getPotY());
-            }
-
-            potHandler.postDelayed(this, Math.max(100, prefs.getPotIntervalMs()));
-        }
-    };
+    private final Runnable tapScheduler = this::runTapScheduler;
 
     @Override
     protected void onServiceConnected() {
         super.onServiceConnected();
         instance = this;
         prefs = new PrefsManager(this);
+        Shizuku.addBinderDeadListener(dead);
+        connectShell();
 
         if (Settings.canDrawOverlays(this)) {
             showFloatingPanel();
@@ -90,17 +105,20 @@ public class MinorService extends AccessibilityService {
     }
 
     public void startMinor() {
-        if (minorRunning) return;
+        if (minorRunning || !ready()) return;
         minorRunning = true;
-        minorHandler.removeCallbacks(minorRunnable);
-        minorHandler.post(minorRunnable);
-        if (floatingPanel != null) floatingPanel.updateStates();
+        pendingMinorTap = false;
+        nextMinorAt = SystemClock.uptimeMillis();
+        requestScheduler();
+        updatePanel();
     }
 
     public void stopMinor() {
         minorRunning = false;
-        minorHandler.removeCallbacks(minorRunnable);
-        if (floatingPanel != null) floatingPanel.updateStates();
+        pendingMinorTap = false;
+        tapHandler.removeCallbacks(tapScheduler);
+        requestScheduler();
+        updatePanel();
     }
 
     public boolean togglePot() {
@@ -110,22 +128,29 @@ public class MinorService extends AccessibilityService {
     }
 
     public void startPot() {
-        if (potRunning) return;
+        if (potRunning || !ready()) return;
         potRunning = true;
-        potHandler.removeCallbacks(potRunnable);
-        potHandler.post(potRunnable);
-        if (floatingPanel != null) floatingPanel.updateStates();
+        pendingPotTap = false;
+        nextPotAt = SystemClock.uptimeMillis();
+        requestScheduler();
+        updatePanel();
     }
 
     public void stopPot() {
         potRunning = false;
-        potHandler.removeCallbacks(potRunnable);
-        if (floatingPanel != null) floatingPanel.updateStates();
+        pendingPotTap = false;
+        tapHandler.removeCallbacks(tapScheduler);
+        requestScheduler();
+        updatePanel();
     }
 
     public void stopAll() {
-        stopMinor();
-        stopPot();
+        minorRunning = false;
+        potRunning = false;
+        pendingMinorTap = false;
+        pendingPotTap = false;
+        tapHandler.removeCallbacks(tapScheduler);
+        updatePanel();
     }
 
     public boolean isMinorRunning() {
@@ -136,31 +161,72 @@ public class MinorService extends AccessibilityService {
         return potRunning;
     }
 
-    private void performTap(float x, float y) {
-        if (x < 0f || y < 0f) return;
+    private void updatePanel() {
+        if (floatingPanel != null) floatingPanel.updateStates();
+    }
 
+    private void requestScheduler() {
+        tapHandler.removeCallbacks(tapScheduler);
+        if (minorRunning || potRunning || pendingMinorTap || pendingPotTap) {
+            tapHandler.post(tapScheduler);
+        }
+    }
+
+    private void runTapScheduler() {
+        if (prefs == null || gestureInProgress) return;
+
+        long now = SystemClock.uptimeMillis();
+
+        // Zamanı gelen her kanal için en fazla bir bekleyen dokunuş tutuyoruz.
+        // Gecikme olduğunda peş peşe telafi dokunuşları göndererek oyunu
+        // beklenmedik şekilde hızlandırmıyoruz.
+        if (minorRunning && prefs.isMinorSet() && now >= nextMinorAt) {
+            pendingMinorTap = true;
+            nextMinorAt = now + Math.max(67, prefs.getMinorIntervalMs());
+        }
+        if (potRunning && prefs.isPotSet() && now >= nextPotAt) {
+            pendingPotTap = true;
+            nextPotAt = now + Math.max(100, prefs.getPotIntervalMs());
+        }
+
+        if (pendingMinorTap || pendingPotTap) {
+            dispatchPendingTaps();
+            return;
+        }
+
+        long nextAt = Long.MAX_VALUE;
+        if (minorRunning && prefs.isMinorSet()) nextAt = Math.min(nextAt, nextMinorAt);
+        if (potRunning && prefs.isPotSet()) nextAt = Math.min(nextAt, nextPotAt);
+        if (nextAt != Long.MAX_VALUE) {
+            tapHandler.postDelayed(tapScheduler, Math.max(1L, nextAt - now));
+        }
+    }
+
+    private boolean lastWasMinor;
+    private void dispatchPendingTaps() {
+        final boolean m = pendingMinorTap && minorRunning && prefs.isMinorSet();
+        final boolean p = pendingPotTap && potRunning && prefs.isPotSet();
+        pendingMinorTap = pendingPotTap = false;
+        if (!m && !p) { requestScheduler(); return; }
+        final ITapService target = shell;
+        if (target == null) { stopAll(); return; }
+        final boolean chooseMinor = m && (!p || !lastWasMinor);
+        lastWasMinor = chooseMinor;
+        final int x = Math.round(chooseMinor ? prefs.getMinorX() : prefs.getPotX());
+        final int y = Math.round(chooseMinor ? prefs.getMinorY() : prefs.getPotY());
+        // Tek uçuşta tek komut: kuyruk birikmez. İkinci kanal sıradaki turda işlenir.
+        if (m && p) { if (chooseMinor) pendingPotTap = true; else pendingMinorTap = true; }
         gestureInProgress = true;
-
-        Path path = new Path();
-        path.moveTo(x, y);
-
-        GestureDescription.StrokeDescription stroke =
-                new GestureDescription.StrokeDescription(path, 0L, TAP_DURATION_MS);
-
-        GestureDescription.Builder builder = new GestureDescription.Builder();
-        builder.addStroke(stroke);
-
-        dispatchGesture(builder.build(), new GestureResultCallback() {
-            @Override
-            public void onCompleted(GestureDescription gestureDescription) {
+        worker.execute(() -> {
+            boolean ok = false;
+            try { ok = target.tap(x, y); } catch (Exception ignored) {}
+            final boolean success = ok;
+            tapHandler.post(() -> {
                 gestureInProgress = false;
-            }
-
-            @Override
-            public void onCancelled(GestureDescription gestureDescription) {
-                gestureInProgress = false;
-            }
-        }, minorHandler);
+                if (!success) { stopAll(); Toast.makeText(this, "Shizuku dokunma hatası", Toast.LENGTH_SHORT).show(); }
+                else requestScheduler();
+            });
+        });
     }
 
     @Override
@@ -169,15 +235,16 @@ public class MinorService extends AccessibilityService {
 
     @Override
     public void onInterrupt() {
-        gestureInProgress = false;
         stopAll();
     }
 
     @Override
     public void onDestroy() {
         stopAll();
-        minorHandler.removeCallbacksAndMessages(null);
-        potHandler.removeCallbacksAndMessages(null);
+        Shizuku.removeBinderDeadListener(dead);
+        try { if (bound) Shizuku.unbindUserService(args, connection, true); } catch (Exception ignored) {}
+        worker.shutdownNow();
+        tapHandler.removeCallbacksAndMessages(null);
 
         if (floatingPanel != null) {
             floatingPanel.destroy();
